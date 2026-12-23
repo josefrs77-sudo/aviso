@@ -225,7 +225,7 @@ fun PantallaLlamadas(
         Voz.iniciar(contexto)
         val ejemplo = armarAnuncio(ajustes.queLeer, ajustes.prefijo, "Juan", agruparNumero("8712345678"))
             ?: "Llamada entrante"
-        Voz.hablar(ejemplo, 1, false) { false }
+        Voz.hablar(ejemplo, 1, false, { false })
     }
 
     Fila("Permiso de accesibilidad: ${if (accesibilidadActiva(contexto)) "Activado" else "Desactivado"}") {
