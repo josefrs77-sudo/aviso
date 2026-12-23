@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aviso de notificaciones y llamadas</string>
+    <string name="descripcion_servicio">Lee la pantalla de la llamada entrante para saber el nombre y el número, y los dice en voz alta mientras suena el teléfono.</string>
+    <string name="resumen_servicio">Dice quién llama</string>
+</resources>

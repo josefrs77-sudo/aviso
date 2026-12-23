@@ -1,0 +1,339 @@
+package com.joseflores.aviso
+
+import android.Manifest
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+
+const val VERSION = "0.1.0"
+const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var almacen: AlmacenAjustes
+    private val estado = mutableStateOf(Ajustes())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        almacen = AlmacenAjustes(this)
+        estado.value = almacen.leer()
+        if (estado.value.activo) {
+            arrancarServicioVoz(this)
+        }
+        setContent {
+            TemaAviso {
+                AppAviso(estado, almacen)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        estado.value = almacen.leer()
+    }
+}
+
+@Composable
+fun TemaAviso(contenido: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF7FD1C1),
+            onPrimary = Color(0xFF0E1414),
+            background = Color(0xFF0E1414),
+            onBackground = Color(0xFFF2F5F4),
+            surface = Color(0xFF161D1D),
+            onSurface = Color(0xFFF2F5F4)
+        ),
+        content = contenido
+    )
+}
+
+sealed interface Pantalla {
+    data object Inicio : Pantalla
+    data object Llamadas : Pantalla
+    data object Acerca : Pantalla
+}
+
+@Composable
+fun AppAviso(estado: MutableState<Ajustes>, almacen: AlmacenAjustes) {
+    val contexto = LocalContext.current
+    var pantalla by remember { mutableStateOf<Pantalla>(Pantalla.Inicio) }
+
+    BackHandler(enabled = pantalla != Pantalla.Inicio) { pantalla = Pantalla.Inicio }
+
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        ) {
+            when (pantalla) {
+                Pantalla.Inicio -> Inicio(estado, almacen, contexto) { pantalla = it }
+                Pantalla.Llamadas -> PantallaLlamadas(estado, almacen, contexto)
+                Pantalla.Acerca -> PantallaAcerca()
+            }
+        }
+    }
+}
+
+@Composable
+fun Inicio(
+    estado: MutableState<Ajustes>,
+    almacen: AlmacenAjustes,
+    contexto: Context,
+    ir: (Pantalla) -> Unit
+) {
+    val ajustes = estado.value
+    val lanzadorPermiso = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    Text(
+        text = "Aviso",
+        style = MaterialTheme.typography.headlineMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "Dice en voz alta quién llama mientras suena el teléfono.",
+        style = MaterialTheme.typography.bodyLarge
+    )
+    Spacer(Modifier.height(16.dp))
+
+    Fila("Activo: ${if (ajustes.activo) "Sí" else "No"}") {
+        val nuevo = !ajustes.activo
+        if (nuevo) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                lanzadorPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            arrancarServicioVoz(contexto)
+        } else {
+            contexto.stopService(Intent(contexto, ServicioVoz::class.java))
+            Voz.detener()
+        }
+        almacen.guardar(ajustes.copy(activo = nuevo))
+        estado.value = almacen.leer()
+    }
+
+    if (ajustes.activo && !accesibilidadActiva(contexto)) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Falta encender el permiso de accesibilidad. Está en Llamadas.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+
+    Fila("Llamadas") { ir(Pantalla.Llamadas) }
+    Fila("Acerca de") { ir(Pantalla.Acerca) }
+}
+
+@Composable
+fun PantallaLlamadas(
+    estado: MutableState<Ajustes>,
+    almacen: AlmacenAjustes,
+    contexto: Context
+) {
+    val ajustes = estado.value
+    val foco = LocalFocusManager.current
+
+    Text(
+        text = "Llamadas",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+
+    OutlinedTextField(
+        value = ajustes.prefijo,
+        onValueChange = { nuevo ->
+            almacen.guardar(ajustes.copy(prefijo = nuevo))
+            estado.value = almacen.leer()
+        },
+        label = { Text("Texto antes del nombre") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { foco.clearFocus() }),
+        modifier = Modifier.fillMaxWidth()
+    )
+    Text(
+        text = "Se puede dejar vacío. Ejemplo: Llamada entrante de Juan.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Spacer(Modifier.height(8.dp))
+
+    Fila("Qué leer: ${etiquetaQueLeer(ajustes.queLeer)}") {
+        almacen.guardar(ajustes.copy(queLeer = siguienteQueLeer(ajustes.queLeer)))
+        estado.value = almacen.leer()
+    }
+
+    Fila("Repeticiones: ${etiquetaRepeticiones(ajustes.repeticiones)}") {
+        almacen.guardar(ajustes.copy(repeticiones = siguienteRepeticiones(ajustes.repeticiones)))
+        estado.value = almacen.leer()
+    }
+
+    Fila("Probar la voz") {
+        Voz.iniciar(contexto)
+        val ejemplo = armarAnuncio(ajustes.queLeer, ajustes.prefijo, "Juan", agruparNumero("8712345678"))
+            ?: "Llamada entrante"
+        Voz.hablar(ejemplo, 1, false) { false }
+    }
+
+    Fila("Permiso de accesibilidad: ${if (accesibilidadActiva(contexto)) "Activado" else "Desactivado"}") {
+        contexto.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Text(
+            text = "Si el interruptor de accesibilidad sale gris, primero hay que abrir " +
+                "Ajustes, Aplicaciones, Aviso, el menú de tres puntos arriba a la derecha, " +
+                "y elegir Permitir ajustes restringidos.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+
+    // El diagnóstico se refresca solo mientras esta pantalla está abierta: la
+    // llamada puede entrar con la app a la vista y el dato tiene que aparecer sin
+    // tocar nada. No mueve el foco: el lector lo lee cuando el usuario lo enfoca.
+    var ultimo by remember { mutableStateOf(almacen.leer()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            ultimo = almacen.leer()
+            delay(1500)
+        }
+    }
+
+    Text(
+        text = "Última llamada",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.semantics { heading() }
+    )
+    Text(
+        text = textoDiagnostico(ultimo),
+        style = MaterialTheme.typography.bodyMedium
+    )
+}
+
+/** El diagnóstico en palabras, para leerlo de un tirón al enfocarlo. */
+fun textoDiagnostico(a: Ajustes): String {
+    if (a.diagnostico.isBlank()) return "Todavía no leyó ninguna llamada."
+    val nombre = a.ultimoNombre.ifBlank { "sin nombre" }
+    val numero = a.ultimoNumero.ifBlank { "sin número" }
+    val veces = when (a.ultimasRepeticiones) {
+        0 -> "ninguna vez todavía"
+        1 -> "1 vez"
+        else -> "${a.ultimasRepeticiones} veces"
+    }
+    return "Nombre: $nombre. Número: $numero. Repetido: $veces.\n${a.diagnostico}"
+}
+
+@Composable
+fun PantallaAcerca() {
+    Text(
+        text = "Acerca de",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "Aviso de notificaciones y llamadas",
+        style = MaterialTheme.typography.titleMedium
+    )
+    Text("Versión $VERSION", style = MaterialTheme.typography.bodyLarge)
+    Spacer(Modifier.height(8.dp))
+    Text(
+        text = "Esta primera versión solo anuncia llamadas. Lee la pantalla de la llamada " +
+            "entrante para saber el nombre y el número, sin pedir el papel de identificador " +
+            "de llamadas.",
+        style = MaterialTheme.typography.bodyMedium
+    )
+    Spacer(Modifier.height(8.dp))
+    Text("Código: $REPOSITORIO", style = MaterialTheme.typography.bodyMedium)
+    Text("Licencia Apache 2.0", style = MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+fun Fila(texto: String, alTocar: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = alTocar)
+            .padding(horizontal = 4.dp, vertical = 16.dp)
+    ) {
+        Text(
+            text = texto,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
+
+/** Si el servicio de accesibilidad de esta app está encendido. */
+fun accesibilidadActiva(contexto: Context): Boolean {
+    val esperado = ComponentName(contexto, ServicioLlamadas::class.java).flattenToString()
+    val habilitados = Settings.Secure.getString(
+        contexto.contentResolver,
+        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+    ) ?: return false
+    return habilitados.split(':').any { it.equals(esperado, ignoreCase = true) }
+}
+
+fun arrancarServicioVoz(contexto: Context) {
+    val intencion = Intent(contexto, ServicioVoz::class.java)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        contexto.startForegroundService(intencion)
+    } else {
+        contexto.startService(intencion)
+    }
+}

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Para saber cuándo empieza y cuándo termina el tono de llamada. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+
+    <!-- El aviso fijo del servicio en primer plano. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <application
+        android:allowBackup="true"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Tema">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Mantiene la voz lista mientras la app está activa. Android 17 no deja
+             usar el audio a una app en segundo plano sin un servicio en primer
+             plano, y además así el proceso no se muere entre llamada y llamada. -->
+        <service
+            android:name=".ServicioVoz"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Anunciar en voz alta quién llama mientras suena el teléfono" />
+        </service>
+
+        <!-- Lee la pantalla de la llamada entrante. -->
+        <service
+            android:name=".ServicioLlamadas"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/servicio_llamadas" />
+        </service>
+    </application>
+
+</manifest>
