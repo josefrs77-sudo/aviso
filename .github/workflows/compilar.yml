@@ -1,0 +1,108 @@
+name: Compilar Aviso
+
+# El repositorio es publico, asi que los minutos de Actions no cuestan.
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compilar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Descargar el codigo
+        uses: actions/checkout@v4
+
+      # La primera vez el proyecto viaja dentro de proyecto.tgz, porque el agente
+      # no tenia como subir varios archivos de golpe. Este paso lo escribe como
+      # codigo normal y borra el paquete. Despues ya no hace nada.
+      - name: Escribir el proyecto la primera vez
+        run: |
+          if [ -f app/build.gradle.kts ]; then
+            echo "El proyecto ya esta en el repositorio."
+            exit 0
+          fi
+          if [ ! -f proyecto.tgz ]; then
+            echo "Falta proyecto.tgz y el proyecto no esta escrito."
+            exit 1
+          fi
+          tar xzf proyecto.tgz
+          rm -f proyecto.tgz
+          git config user.name "josefrs77-sudo"
+          git config user.email "josefrs77-sudo@users.noreply.github.com"
+          git add -A
+          git commit -m "Proyecto inicial de Aviso"
+          git push
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Cache de la distribucion de Gradle
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/gradle-8.14.3
+          key: gradle-8.14.3-bin
+
+      - name: Preparar Gradle 8.14.3
+        run: |
+          test -x "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" || curl -sSL -o "$RUNNER_TEMP/gradle.zip" https://services.gradle.org/distributions/gradle-8.14.3-bin.zip
+          test -x "$RUNNER_TEMP/gradle-8.14.3/bin/gradle" || unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.14.3/bin" >> "$GITHUB_PATH"
+
+      - name: Cache del SDK de Android
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platforms/android-36
+            /usr/local/lib/android/sdk/build-tools/35.0.0
+          key: sdk-android36-buildtools35
+
+      - name: Herramientas del SDK de Android
+        run: |
+          SDKMANAGER=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-36" "build-tools;35.0.0" > /dev/null 2>&1 || true
+          fi
+
+      - name: Pruebas que corren sin telefono
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Compilar el APK
+        run: |
+          gradle --no-daemon assembleDebug
+          if [ ! -s app/build/outputs/apk/debug/app-debug.apk ]; then
+            echo "No se genero el APK."
+            exit 1
+          fi
+
+      - name: Guardar el APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      # APK de prueba: va firmado con la llave de depuracion, que cambia en cada
+      # compilacion. Sirve para probar si lee la pantalla de la llamada, no para
+      # publicar de largo.
+      - name: Publicar el APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" \
+            app/build/outputs/apk/debug/app-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Aviso build $GITHUB_RUN_NUMBER" \
+            --notes "APK de prueba, generado desde el commit $GITHUB_SHA. Firma de depuracion: sirve para probar si la app lee la pantalla de la llamada."
