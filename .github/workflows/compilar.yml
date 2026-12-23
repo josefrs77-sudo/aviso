@@ -21,25 +21,21 @@ jobs:
       - name: Descargar el codigo
         uses: actions/checkout@v4
 
-      # La primera vez el proyecto viaja dentro de proyecto.tgz, porque el agente
-      # no tenia como subir varios archivos de golpe. Este paso lo escribe como
-      # codigo normal y borra el paquete. Despues ya no hace nada.
-      - name: Escribir el proyecto la primera vez
+      # Si hay un proyecto.tgz en la raiz, se escribe como codigo normal y se
+      # borra el paquete. Asi se suben cambios cuando no hay otra forma de subir
+      # varios archivos de golpe. Si no hay paquete, no hace nada.
+      - name: Escribir el proyecto si viene empaquetado
         run: |
-          if [ -f app/build.gradle.kts ]; then
-            echo "El proyecto ya esta en el repositorio."
-            exit 0
-          fi
           if [ ! -f proyecto.tgz ]; then
-            echo "Falta proyecto.tgz y el proyecto no esta escrito."
-            exit 1
+            echo "No hay proyecto.tgz: el proyecto ya esta escrito."
+            exit 0
           fi
           tar xzf proyecto.tgz
           rm -f proyecto.tgz
           git config user.name "josefrs77-sudo"
           git config user.email "josefrs77-sudo@users.noreply.github.com"
           git add -A
-          git commit -m "Proyecto inicial de Aviso"
+          git commit -m "Actualizar el proyecto de Aviso"
           git push
 
       - name: Preparar Java 17
