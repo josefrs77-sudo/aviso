@@ -26,12 +26,17 @@ jobs:
       # varios archivos de golpe. Si no hay paquete, no hace nada.
       - name: Escribir el proyecto si viene empaquetado
         run: |
-          if [ ! -f proyecto.tgz ]; then
-            echo "No hay proyecto.tgz: el proyecto ya esta escrito."
+          if [ -f proyecto-nuevo.tgz ]; then
+            PAQUETE=proyecto-nuevo.tgz
+          elif [ -f proyecto.tgz ]; then
+            PAQUETE=proyecto.tgz
+          else
+            echo "No hay paquete: el proyecto ya esta escrito."
             exit 0
           fi
-          tar xzf proyecto.tgz
-          rm -f proyecto.tgz
+          echo "Escribiendo el proyecto desde $PAQUETE"
+          tar xzf "$PAQUETE"
+          rm -f proyecto*.tgz
           git config user.name "josefrs77-sudo"
           git config user.email "josefrs77-sudo@users.noreply.github.com"
           git add -A
