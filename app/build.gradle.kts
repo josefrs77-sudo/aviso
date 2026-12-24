@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// La llave de firma no vive en el repositorio: la compilacion la baja de los
+// secretos y la deja en firma/ solo mientras dura. Si no esta, se compila con
+// la llave de depuracion, que cambia en cada corrida y no sirve para actualizar.
+val propiedadesFirma = rootProject.file("firma/llave.properties")
+val archivoLlave = rootProject.file("firma/llave.jks")
+
 android {
     namespace = "com.joseflores.aviso"
     compileSdk = 36
@@ -12,14 +18,32 @@ android {
         applicationId = "com.joseflores.aviso"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.2"
+        versionCode = 4
+        versionName = "0.1.3"
+    }
+
+    signingConfigs {
+        if (propiedadesFirma.exists() && archivoLlave.exists()) {
+            create("fija") {
+                storeFile = archivoLlave
+                storeType = "PKCS12"
+                val datos = java.util.Properties()
+                propiedadesFirma.inputStream().use { datos.load(it) }
+                storePassword = datos.getProperty("storePassword")
+                keyAlias = datos.getProperty("keyAlias")
+                keyPassword = datos.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.findByName("fija")
+        }
         release {
             // Esta primera version se prueba, no se publica. Sin minify.
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("fija")
         }
     }
 
