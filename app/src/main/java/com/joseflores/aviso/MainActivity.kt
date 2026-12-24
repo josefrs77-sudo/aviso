@@ -53,7 +53,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val VERSION = "0.1.3"
+const val VERSION = "0.1.4"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {
@@ -361,6 +361,9 @@ fun textoDiagnostico(a: Ajustes): String {
     partes.add(
         lineaDeVentana(a.ventanaPaquete, a.ventanaClase, horaDe(a.ventanaHora), a.ventanaEsCandidata)
     )
+    if (a.ventanasAbiertas.isNotBlank()) {
+        partes.add(lineaDeVentanasAbiertas(a.ventanasAbiertas))
+    }
     if (a.motivoDescarte.isNotBlank()) {
         partes.add("Último descarte: ${a.motivoDescarte}.")
     }

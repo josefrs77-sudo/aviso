@@ -25,10 +25,11 @@ object EstadoLlamada {
  * muestra al sonar, y un servicio de accesibilidad los puede leer como lee
  * cualquier otra pantalla.
  *
- * Lo que sí hace con cuidado: anota qué ventana cambió (solo el paquete, la
- * clase y la hora, nunca el contenido), y solo lee el contenido cuando esa
- * ventana es de la pantalla de llamada, la ventana activa es del mismo paquete
- * y el teléfono dice que está sonando.
+ * En Samsung la pantalla de la llamada entrante no siempre es la ventana
+ * activa: muchas veces la activa es la del sistema. Por eso, cuando algo
+ * parece una llamada, se buscan TODAS las ventanas abiertas y se lee la que sea
+ * del paquete de llamada. Del resto solo se anotan el paquete y la clase, para
+ * el diagnóstico; nunca su contenido.
  */
 class ServicioLlamadas : AccessibilityService() {
 
@@ -38,6 +39,13 @@ class ServicioLlamadas : AccessibilityService() {
 
     /** La última ventana anotada, para no escribir en cada evento repetido. */
     private var ventanaAnotada = ""
+
+    /** Una ventana abierta: su paquete, su clase y su raíz para leerla. */
+    private data class Ventana(
+        val paquete: String,
+        val clase: String,
+        val raiz: AccessibilityNodeInfo
+    )
 
     @Suppress("DEPRECATION")
     override fun onServiceConnected() {
@@ -96,35 +104,47 @@ class ServicioLlamadas : AccessibilityService() {
             almacen.guardarVentana(paquete, clase, esCandidataDeLlamada(paquete, clase))
         }
 
-        if (!esCandidataDeLlamada(paquete, clase)) return
         if (anunciada) return
 
-        // La ventana activa tiene que ser del mismo paquete que disparó el
-        // evento. Si no coincide, no se lee.
-        val ventana = rootInActiveWindow
-        if (ventana == null || ventana.packageName?.toString() != paquete) {
-            almacen.guardarMotivo(MOTIVO_VENTANA_DISTINTA)
-            return
-        }
-
-        // Y solo mientras el teléfono dice que está sonando. Sin el permiso de
-        // teléfono no se puede saber, así que en ese caso solo se acepta una
-        // ventana que de verdad sea la de la llamada en curso.
         val tenemosEstado = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED
-        if (tenemosEstado) {
-            if (EstadoLlamada.estado != TelephonyManager.CALL_STATE_RINGING) {
-                almacen.guardarMotivo(MOTIVO_NO_SUENA)
-                return
-            }
-        } else if (!parecePantallaDeLlamadaEnCurso(clase)) {
-            almacen.guardarMotivo(MOTIVO_SIN_PERMISO_TELEFONO)
+        val sonando = tenemosEstado && EstadoLlamada.estado == TelephonyManager.CALL_STATE_RINGING
+
+        // Se sigue adelante si el evento viene de algo que parece de llamada, o
+        // si viene del sistema mientras el teléfono suena: en Samsung la llamada
+        // puede anunciarse desde el sistema y no desde el marcador.
+        val deLlamada = esCandidataDeLlamada(paquete, clase)
+        val deSistema = paquete.contains("systemui") || paquete == "android"
+        if (!deLlamada && !(deSistema && sonando)) return
+
+        // Todas las ventanas abiertas, con su paquete y su clase, para el
+        // diagnóstico. De ninguna se lee el contenido.
+        val abiertas = ventanasAbiertas()
+        almacen.guardarVentanas(describirVentanas(abiertas.map { it.paquete to it.clase }))
+
+        // La llamada se busca entre todas las ventanas, no solo en la activa.
+        val elegida = elegirVentana(abiertas, paquete)
+        if (elegida == null) {
+            almacen.guardarMotivo(MOTIVO_SIN_VENTANA_DE_LLAMADA)
             return
         }
 
-        val textos = textosDeLaVentana(ventana)
+        // Y solo se lee mientras el teléfono dice que está sonando. Sin el
+        // permiso de teléfono no se puede saber, así que en ese caso solo se
+        // acepta una ventana que de verdad sea la de la llamada en curso.
+        if (tenemosEstado) {
+            if (!sonando) {
+                almacen.guardarMotivo(conVentana(MOTIVO_NO_SUENA, elegida))
+                return
+            }
+        } else if (!parecePantallaDeLlamadaEnCurso(elegida.clase)) {
+            almacen.guardarMotivo(conVentana(MOTIVO_SIN_PERMISO_TELEFONO, elegida))
+            return
+        }
+
+        val textos = textosDeLaVentana(elegida.raiz)
         if (textos.isEmpty()) {
-            almacen.guardarMotivo(MOTIVO_SIN_TEXTO)
+            almacen.guardarMotivo(conVentana(MOTIVO_SIN_TEXTO, elegida))
             return
         }
 
@@ -138,7 +158,7 @@ class ServicioLlamadas : AccessibilityService() {
         anunciada = true
 
         val hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        val cabecera = "$hora  $paquete/$clase"
+        val cabecera = "$hora  ${elegida.paquete}/${elegida.clase}"
         val resumen = if (queDecir == null) {
             "No se encontró ni nombre ni número."
         } else {
@@ -162,6 +182,33 @@ class ServicioLlamadas : AccessibilityService() {
             { cuantas -> almacen.guardarRepeticiones(cuantas) }
         )
     }
+
+    /** Todas las ventanas abiertas de otras apps, con su raíz. */
+    private fun ventanasAbiertas(): List<Ventana> {
+        val salida = ArrayList<Ventana>()
+        val lista = runCatching { windows }.getOrNull() ?: return salida
+        for (ventana in lista) {
+            val raiz = runCatching { ventana.root }.getOrNull() ?: continue
+            val paquete = raiz.packageName?.toString() ?: continue
+            if (paquete == packageName) continue
+            val clase = raiz.className?.toString() ?: ""
+            if (salida.none { it.paquete == paquete && it.clase == clase }) {
+                salida.add(Ventana(paquete, clase, raiz))
+            }
+        }
+        return salida
+    }
+
+    /** La ventana de la llamada, elegida entre todas las abiertas. */
+    private fun elegirVentana(abiertas: List<Ventana>, paqueteEvento: String): Ventana? {
+        val elegida = elegirVentanaDeLlamada(abiertas.map { it.paquete to it.clase }, paqueteEvento)
+            ?: return null
+        return abiertas.firstOrNull { it.paquete == elegida.first && it.clase == elegida.second }
+    }
+
+    /** El motivo del descarte, diciendo cuál ventana se usó. */
+    private fun conVentana(motivo: String, ventana: Ventana): String =
+        "$motivo; ventana usada: ${ventana.paquete}/${ventana.clase}"
 
     /** Junta los textos de la ventana que ya se comprobó que es la llamada. */
     private fun textosDeLaVentana(ventana: AccessibilityNodeInfo): List<String> {

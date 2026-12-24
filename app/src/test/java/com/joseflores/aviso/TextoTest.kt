@@ -143,4 +143,59 @@ class TextoTest {
             lineaDeServicio("")
         )
     }
+
+    @Test
+    fun laLlamadaSeEncuentraAunqueLaVentanaActivaSeaOtra() {
+        val ventanas = listOf(
+            "com.android.systemui" to "android.widget.ImageView",
+            "com.samsung.android.incallui" to "com.samsung.android.incallui.InCallActivity"
+        )
+        assertEquals(
+            "com.samsung.android.incallui" to "com.samsung.android.incallui.InCallActivity",
+            elegirVentanaDeLlamada(ventanas, "com.android.systemui")
+        )
+    }
+
+    @Test
+    fun siHayVariasDeLlamadaGanaLaDelEvento() {
+        val ventanas = listOf(
+            "com.samsung.android.incallui" to "com.samsung.android.incallui.InCallActivity",
+            "com.samsung.android.dialer" to "com.samsung.android.dialer.MainActivity"
+        )
+        assertEquals(
+            "com.samsung.android.dialer" to "com.samsung.android.dialer.MainActivity",
+            elegirVentanaDeLlamada(ventanas, "com.samsung.android.dialer")
+        )
+    }
+
+    @Test
+    fun sinVentanaDeLlamadaNoSeEligeNinguna() {
+        val ventanas = listOf(
+            "com.android.systemui" to "android.widget.ImageView",
+            "com.whatsapp" to "com.whatsapp.Conversation"
+        )
+        assertNull(elegirVentanaDeLlamada(ventanas, "com.android.systemui"))
+    }
+
+    @Test
+    fun lasVentanasSeCuentanTodasEnUnaLinea() {
+        val ventanas = listOf(
+            "com.android.systemui" to "android.widget.ImageView",
+            "com.samsung.android.incallui" to ""
+        )
+        assertEquals(
+            "com.android.systemui/android.widget.ImageView; com.samsung.android.incallui",
+            describirVentanas(ventanas)
+        )
+        assertEquals("", describirVentanas(emptyList()))
+    }
+
+    @Test
+    fun laLineaDeVentanasAbiertasSeLeeSola() {
+        assertEquals(
+            "Ventanas abiertas: com.android.systemui/android.widget.ImageView",
+            lineaDeVentanasAbiertas("com.android.systemui/android.widget.ImageView")
+        )
+        assertEquals("Ventanas abiertas: no se pudo ver ninguna.", lineaDeVentanasAbiertas(""))
+    }
 }

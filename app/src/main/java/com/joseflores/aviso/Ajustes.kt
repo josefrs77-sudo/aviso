@@ -24,6 +24,7 @@ data class Ajustes(
     val ventanaClase: String = "",
     val ventanaHora: Long = 0L,
     val ventanaEsCandidata: Boolean = false,
+    val ventanasAbiertas: String = "",
     val motivoDescarte: String = "",
     val servicioConectado: Long = 0L
 )
@@ -50,6 +51,7 @@ class AlmacenAjustes(context: Context) {
         ventanaClase = preferencias.getString("ventanaClase", "") ?: "",
         ventanaHora = preferencias.getLong("ventanaHora", 0L),
         ventanaEsCandidata = preferencias.getBoolean("ventanaEsCandidata", false),
+        ventanasAbiertas = preferencias.getString("ventanasAbiertas", "") ?: "",
         motivoDescarte = preferencias.getString("motivoDescarte", "") ?: "",
         servicioConectado = preferencias.getLong("servicioConectado", 0L)
     )
@@ -70,6 +72,7 @@ class AlmacenAjustes(context: Context) {
             .putString("ventanaClase", a.ventanaClase)
             .putLong("ventanaHora", a.ventanaHora)
             .putBoolean("ventanaEsCandidata", a.ventanaEsCandidata)
+            .putString("ventanasAbiertas", a.ventanasAbiertas)
             .putString("motivoDescarte", a.motivoDescarte)
             .putLong("servicioConectado", a.servicioConectado)
             .apply()
@@ -87,6 +90,7 @@ class AlmacenAjustes(context: Context) {
             .putString("ultimoNombre", nombre ?: "")
             .putString("ultimoNumero", numero ?: "")
             .putInt("ultimasRepeticiones", 0)
+            .putString("ventanasAbiertas", "")
             .putString("motivoDescarte", "")
             .apply()
     }
@@ -98,6 +102,13 @@ class AlmacenAjustes(context: Context) {
             .putString("ventanaClase", clase)
             .putLong("ventanaHora", System.currentTimeMillis())
             .putBoolean("ventanaEsCandidata", esCandidata)
+            .apply()
+    }
+
+    /** Las ventanas que estaban abiertas cuando se buscó la de la llamada. */
+    fun guardarVentanas(texto: String) {
+        preferencias.edit()
+            .putString("ventanasAbiertas", texto.take(400))
             .apply()
     }
 
@@ -129,6 +140,7 @@ class AlmacenAjustes(context: Context) {
             .putString("ventanaClase", "")
             .putLong("ventanaHora", 0L)
             .putBoolean("ventanaEsCandidata", false)
+            .putString("ventanasAbiertas", "")
             .putString("motivoDescarte", "")
             .apply()
     }

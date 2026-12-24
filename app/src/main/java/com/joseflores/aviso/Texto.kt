@@ -159,11 +159,46 @@ fun parecePantallaDeLlamadaEnCurso(clase: String): Boolean {
 }
 
 /** Por qué no se anunció la última ventana que parecía de llamada. */
-const val MOTIVO_VENTANA_DISTINTA = "la ventana activa es de otro paquete"
+const val MOTIVO_SIN_VENTANA_DE_LLAMADA =
+    "no se encontró ninguna ventana abierta del paquete de llamada"
 const val MOTIVO_NO_SUENA = "el teléfono no dice que está sonando"
 const val MOTIVO_SIN_PERMISO_TELEFONO =
     "falta el permiso de teléfono y la ventana no es la de la llamada en curso"
 const val MOTIVO_SIN_TEXTO = "la ventana de la llamada no tenía texto"
+
+/**
+ * De todas las ventanas abiertas, cuál es la de la llamada.
+ *
+ * En Samsung la pantalla de la llamada entrante no siempre es la ventana
+ * activa, así que se busca entre todas: primero la del paquete que disparó el
+ * evento, y si no, la primera que parezca de llamada. Nunca se elige una
+ * ventana que no sea de llamada.
+ */
+fun elegirVentanaDeLlamada(
+    ventanas: List<Pair<String, String>>,
+    paqueteEvento: String
+): Pair<String, String>? {
+    val candidatas = ventanas.filter { esCandidataDeLlamada(it.first, it.second) }
+    if (candidatas.isEmpty()) return null
+    return candidatas.firstOrNull { it.first == paqueteEvento } ?: candidatas.first()
+}
+
+/** Todas las ventanas abiertas, en una línea corta para el diagnóstico. */
+fun describirVentanas(ventanas: List<Pair<String, String>>, maximo: Int = 350): String {
+    if (ventanas.isEmpty()) return ""
+    val texto = ventanas.joinToString("; ") { (paquete, clase) ->
+        if (clase.isBlank()) paquete else "$paquete/$clase"
+    }
+    return if (texto.length <= maximo) texto else texto.take(maximo - 1) + "…"
+}
+
+/** La línea del diagnóstico con las ventanas que se vieron en ese momento. */
+fun lineaDeVentanasAbiertas(texto: String): String =
+    if (texto.isBlank()) {
+        "Ventanas abiertas: no se pudo ver ninguna."
+    } else {
+        "Ventanas abiertas: $texto"
+    }
 
 /** La línea del diagnóstico que dice cuál fue el último cambio de ventana. */
 fun lineaDeVentana(paquete: String, clase: String, hora: String, esCandidata: Boolean): String {

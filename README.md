@@ -41,7 +41,8 @@ TalkBack quitó su opción de anunciar llamadas hace años.
   - **Última llamada**: el nombre encontrado, el número, cuántas veces se
     repitió, y el texto leído si está encendido. Debajo va el estado del
     servicio de accesibilidad, el último cambio de ventana que se vio (paquete,
-    clase y hora) y el motivo del último descarte. Se refresca solo mientras la
+    clase y hora), todas las ventanas abiertas en ese momento y el motivo del
+    último descarte. Se refresca solo mientras la
     pantalla está abierta.
 - **Acerca de**: versión y licencia.
 
@@ -51,6 +52,10 @@ TalkBack quitó su opción de anunciar llamadas hace años.
   activa pertenece a un paquete de marcador o de pantalla de llamada. Si no lo
   es, la ignora sin mirar su contenido.
 - Solo guarda algo **si la app está encendida y el teléfono está sonando**.
+- Cuando algo parece una llamada, se buscan todas las ventanas abiertas y se lee
+  la que sea del paquete de llamada, porque en Samsung la pantalla de la llamada
+  no siempre es la ventana activa. De las demás solo se guardan el paquete y la
+  clase, nunca su contenido.
 - El último cambio de ventana se anota **antes** de decidir si es una llamada,
   porque es lo que hace falta para saber qué muestra un teléfono cuando no
   funciona. De esa ventana se guardan **solo el paquete, la clase y la hora**:
