@@ -24,6 +24,11 @@ object EstadoLlamada {
  * llamadas: el nombre y el número ya están escritos en la pantalla que Samsung
  * muestra al sonar, y un servicio de accesibilidad los puede leer como lee
  * cualquier otra pantalla.
+ *
+ * Lo que sí hace con cuidado: anota qué ventana cambió (solo el paquete, la
+ * clase y la hora, nunca el contenido), y solo lee el contenido cuando esa
+ * ventana es de la pantalla de llamada, la ventana activa es del mismo paquete
+ * y el teléfono dice que está sonando.
  */
 class ServicioLlamadas : AccessibilityService() {
 
@@ -31,10 +36,18 @@ class ServicioLlamadas : AccessibilityService() {
     private var oyente: PhoneStateListener? = null
     private var anunciada = false
 
+    /** La última ventana anotada, para no escribir en cada evento repetido. */
+    private var ventanaAnotada = ""
+
     @Suppress("DEPRECATION")
     override fun onServiceConnected() {
         super.onServiceConnected()
         EstadoLlamada.estado = TelephonyManager.CALL_STATE_IDLE
+
+        // Se anota que el servicio está vivo. Si la app dijera que nunca se
+        // conectó, el problema no estaría en la pantalla de la llamada.
+        AlmacenAjustes(this).guardarServicioConectado()
+
         val gestor = getSystemService(TelephonyManager::class.java)
         telefono = gestor
         val escucha = object : PhoneStateListener() {
@@ -64,21 +77,56 @@ class ServicioLlamadas : AccessibilityService() {
 
     override fun onAccessibilityEvent(evento: AccessibilityEvent?) {
         val e = evento ?: return
-        val paquete = e.packageName?.toString() ?: return
-        if (paquete == packageName) return
 
-        val clase = e.className?.toString() ?: ""
-        if (!parecePantallaDeLlamada(paquete, clase)) return
-
-        // Si sabemos que el teléfono no está sonando, no hay nada que anunciar.
-        val tenemosEstado = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
-            PackageManager.PERMISSION_GRANTED
-        if (tenemosEstado && EstadoLlamada.estado != TelephonyManager.CALL_STATE_RINGING) return
-        if (anunciada) return
-
-        val textos = textosDeLaPantalla(e)
+        // Primero lo que no cuesta nada: si la app está apagada, no se mira nada.
         val almacen = AlmacenAjustes(this)
         val ajustes = almacen.leer()
+        if (!ajustes.activo) return
+
+        val paquete = e.packageName?.toString() ?: return
+        if (paquete == packageName) return
+        val clase = e.className?.toString() ?: ""
+
+        // El cambio de ventana se anota ANTES de decidir nada, sea la app que
+        // sea, para saber qué muestra el teléfono cuando algo no funciona. Solo
+        // van el paquete, la clase y la hora: nunca el contenido.
+        val marca = "$paquete/$clase"
+        if (marca != ventanaAnotada) {
+            ventanaAnotada = marca
+            almacen.guardarVentana(paquete, clase, esCandidataDeLlamada(paquete, clase))
+        }
+
+        if (!esCandidataDeLlamada(paquete, clase)) return
+        if (anunciada) return
+
+        // La ventana activa tiene que ser del mismo paquete que disparó el
+        // evento. Si no coincide, no se lee.
+        val ventana = rootInActiveWindow
+        if (ventana == null || ventana.packageName?.toString() != paquete) {
+            almacen.guardarMotivo(MOTIVO_VENTANA_DISTINTA)
+            return
+        }
+
+        // Y solo mientras el teléfono dice que está sonando. Sin el permiso de
+        // teléfono no se puede saber, así que en ese caso solo se acepta una
+        // ventana que de verdad sea la de la llamada en curso.
+        val tenemosEstado = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        if (tenemosEstado) {
+            if (EstadoLlamada.estado != TelephonyManager.CALL_STATE_RINGING) {
+                almacen.guardarMotivo(MOTIVO_NO_SUENA)
+                return
+            }
+        } else if (!parecePantallaDeLlamadaEnCurso(clase)) {
+            almacen.guardarMotivo(MOTIVO_SIN_PERMISO_TELEFONO)
+            return
+        }
+
+        val textos = textosDeLaVentana(ventana)
+        if (textos.isEmpty()) {
+            almacen.guardarMotivo(MOTIVO_SIN_TEXTO)
+            return
+        }
 
         val numero = textos.firstOrNull { pareceNumero(it) }
         val nombre = textos.firstOrNull {
@@ -86,31 +134,25 @@ class ServicioLlamadas : AccessibilityService() {
         }
         val numeroAgrupado = numero?.let { agruparNumero(it) }
 
-        val hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        val leido = if (textos.isEmpty()) {
-            "sin texto"
-        } else {
-            textos.take(12).joinToString(" · ")
-        }
-        almacen.guardarDiagnostico(
-            "$hora  $paquete/$clase\n$leido",
-            nombre,
-            numeroAgrupado
-        )
-
-        if (!ajustes.activo) return
-
         val queDecir = armarAnuncio(ajustes.queLeer, ajustes.prefijo, nombre, numeroAgrupado)
-        if (queDecir == null) {
-            almacen.guardarDiagnostico(
-                "$hora  $paquete/$clase\nNo se encontró ni nombre ni número.\n$leido",
-                nombre,
-                numeroAgrupado
-            )
-            return
-        }
-
         anunciada = true
+
+        val hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        val cabecera = "$hora  $paquete/$clase"
+        val resumen = if (queDecir == null) {
+            "No se encontró ni nombre ni número."
+        } else {
+            queDecir
+        }
+        val crudo = if (ajustes.textoCrudo) {
+            "\nTexto en pantalla: " + textos.take(12).joinToString(" · ")
+        } else {
+            ""
+        }
+        almacen.guardarDiagnostico("$cabecera\n$resumen$crudo", nombre, numeroAgrupado)
+
+        if (queDecir == null) return
+
         Voz.iniciar(this)
         Voz.hablar(
             queDecir,
@@ -121,16 +163,10 @@ class ServicioLlamadas : AccessibilityService() {
         )
     }
 
-    /** Junta los textos de la ventana de la llamada y los del propio evento. */
-    private fun textosDeLaPantalla(evento: AccessibilityEvent): List<String> {
+    /** Junta los textos de la ventana que ya se comprobó que es la llamada. */
+    private fun textosDeLaVentana(ventana: AccessibilityNodeInfo): List<String> {
         val salida = LinkedHashSet<String>()
-        for (t in evento.text) {
-            t?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { salida.add(it) }
-        }
-        val raiz = rootInActiveWindow
-        if (raiz != null) {
-            recorrer(raiz, 0, salida)
-        }
+        recorrer(ventana, 0, salida)
         return salida.toList()
     }
 
@@ -142,14 +178,4 @@ class ServicioLlamadas : AccessibilityService() {
             recorrer(nodo.getChild(i), nivel + 1, salida)
         }
     }
-}
-
-/** Si el paquete o la clase de la ventana son de una pantalla de llamada. */
-fun parecePantallaDeLlamada(paquete: String, clase: String): Boolean {
-    val texto = "$paquete $clase".lowercase()
-    return texto.contains("incall") ||
-        texto.contains("dialer") ||
-        texto.contains("telecom") ||
-        texto.contains("phone") ||
-        texto.contains("call")
 }

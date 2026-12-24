@@ -64,11 +64,83 @@ class TextoTest {
     }
 
     @Test
+    fun elMarcadorDeSamsungCuentaComoLlamada() {
+        assertTrue(esPaqueteDeLlamada("com.samsung.android.dialer", "com.samsung.android.dialer.InCallActivity"))
+    }
+
+    @Test
+    fun unaAppCualquieraNoCuentaComoLlamada() {
+        assertEquals(false, esPaqueteDeLlamada("com.whatsapp", "com.whatsapp.Conversation"))
+        assertEquals(false, esPaqueteDeLlamada("com.android.systemui", "android.widget.FrameLayout"))
+    }
+
+    @Test
+    fun unMarcadorDeOtraMarcaCuentaSiLaVentanaEsLaLlamada() {
+        assertTrue(esPaqueteDeLlamada("com.miui.dialer", "com.miui.incall.InCallActivity"))
+        assertEquals(false, esPaqueteDeLlamada("com.miui.dialer", "com.miui.contacts.ContactsActivity"))
+    }
+
+    @Test
     fun lasRepeticionesDanLaVuelta() {
         assertEquals(2, siguienteRepeticiones(1))
         assertEquals(3, siguienteRepeticiones(2))
         assertEquals(5, siguienteRepeticiones(3))
         assertEquals(REPETIR_HASTA_EL_TONO, siguienteRepeticiones(5))
         assertEquals(1, siguienteRepeticiones(REPETIR_HASTA_EL_TONO))
+    }
+
+    @Test
+    fun laPantallaDeLlamadaDeSamsungCuentaComoCandidata() {
+        assertTrue(
+            esCandidataDeLlamada(
+                "com.samsung.android.incallui",
+                "com.samsung.android.incallui.InCallActivity"
+            )
+        )
+        assertTrue(esCandidataDeLlamada("com.samsung.android.app.telephonyui", ""))
+        assertTrue(esCandidataDeLlamada("com.samsung.android.dialer", ""))
+    }
+
+    @Test
+    fun unaAppCualquieraNoEsCandidata() {
+        assertEquals(false, esCandidataDeLlamada("com.whatsapp", "com.whatsapp.Conversation"))
+        assertEquals(false, esCandidataDeLlamada("com.android.systemui", "android.widget.FrameLayout"))
+        assertEquals(false, esCandidataDeLlamada("com.instagram.android", "com.instagram.MainActivity"))
+    }
+
+    @Test
+    fun sinPermisoDeTelefonoSoloPasaLaPantallaDeLaLlamadaEnCurso() {
+        assertTrue(parecePantallaDeLlamadaEnCurso("com.samsung.android.incallui.InCallActivity"))
+        assertEquals(false, parecePantallaDeLlamadaEnCurso("com.samsung.android.dialer.MainActivity"))
+    }
+
+    @Test
+    fun laVentanaSeCuentaConPaqueteClaseYHora() {
+        assertEquals(
+            "Última ventana a las 12:31:04: com.samsung.android.incallui, " +
+                "com.samsung.android.incallui.InCallActivity. Parece de llamada.",
+            lineaDeVentana(
+                "com.samsung.android.incallui",
+                "com.samsung.android.incallui.InCallActivity",
+                "12:31:04",
+                true
+            )
+        )
+        assertEquals(
+            "Última ventana: todavía no se vio ninguna.",
+            lineaDeVentana("", "", "", false)
+        )
+    }
+
+    @Test
+    fun elServicioSeCuentaConHoraOSinElla() {
+        assertEquals(
+            "Servicio de accesibilidad: conectado desde las 12:30:58.",
+            lineaDeServicio("12:30:58")
+        )
+        assertEquals(
+            "Servicio de accesibilidad: todavía no se ha conectado.",
+            lineaDeServicio("")
+        )
     }
 }

@@ -12,7 +12,20 @@ data class Ajustes(
     val diagnosticoHora: Long = 0L,
     val ultimoNombre: String = "",
     val ultimoNumero: String = "",
-    val ultimasRepeticiones: Int = 0
+    val ultimasRepeticiones: Int = 0,
+    // Encendido a propósito en esta version: es lo que hace util la prueba en el
+    // telefono, porque sin el texto crudo no se sabe que muestra la pantalla de
+    // llamada cuando algo falla.
+    // PENDIENTE PARA CUANDO SE COMPARTA CON OTROS USUARIOS CIEGOS: dejarlo en
+    // false, y que cada quien lo encienda si lo necesita.
+    val textoCrudo: Boolean = true,
+    // Lo último que se vio, para el diagnóstico: solo paquete, clase y hora.
+    val ventanaPaquete: String = "",
+    val ventanaClase: String = "",
+    val ventanaHora: Long = 0L,
+    val ventanaEsCandidata: Boolean = false,
+    val motivoDescarte: String = "",
+    val servicioConectado: Long = 0L
 )
 
 /** Guarda y lee los ajustes en el teléfono. */
@@ -30,7 +43,15 @@ class AlmacenAjustes(context: Context) {
         diagnosticoHora = preferencias.getLong("diagnosticoHora", 0L),
         ultimoNombre = preferencias.getString("ultimoNombre", "") ?: "",
         ultimoNumero = preferencias.getString("ultimoNumero", "") ?: "",
-        ultimasRepeticiones = preferencias.getInt("ultimasRepeticiones", 0)
+        ultimasRepeticiones = preferencias.getInt("ultimasRepeticiones", 0),
+        // Mismo pendiente que arriba: al compartir la app, el defecto pasa a false.
+        textoCrudo = preferencias.getBoolean("textoCrudo", true),
+        ventanaPaquete = preferencias.getString("ventanaPaquete", "") ?: "",
+        ventanaClase = preferencias.getString("ventanaClase", "") ?: "",
+        ventanaHora = preferencias.getLong("ventanaHora", 0L),
+        ventanaEsCandidata = preferencias.getBoolean("ventanaEsCandidata", false),
+        motivoDescarte = preferencias.getString("motivoDescarte", "") ?: "",
+        servicioConectado = preferencias.getLong("servicioConectado", 0L)
     )
 
     fun guardar(a: Ajustes) {
@@ -44,6 +65,13 @@ class AlmacenAjustes(context: Context) {
             .putString("ultimoNombre", a.ultimoNombre)
             .putString("ultimoNumero", a.ultimoNumero)
             .putInt("ultimasRepeticiones", a.ultimasRepeticiones)
+            .putBoolean("textoCrudo", a.textoCrudo)
+            .putString("ventanaPaquete", a.ventanaPaquete)
+            .putString("ventanaClase", a.ventanaClase)
+            .putLong("ventanaHora", a.ventanaHora)
+            .putBoolean("ventanaEsCandidata", a.ventanaEsCandidata)
+            .putString("motivoDescarte", a.motivoDescarte)
+            .putLong("servicioConectado", a.servicioConectado)
             .apply()
     }
 
@@ -59,6 +87,49 @@ class AlmacenAjustes(context: Context) {
             .putString("ultimoNombre", nombre ?: "")
             .putString("ultimoNumero", numero ?: "")
             .putInt("ultimasRepeticiones", 0)
+            .putString("motivoDescarte", "")
+            .apply()
+    }
+
+    /** El último cambio de ventana visto. Solo paquete, clase y hora. */
+    fun guardarVentana(paquete: String, clase: String, esCandidata: Boolean) {
+        preferencias.edit()
+            .putString("ventanaPaquete", paquete)
+            .putString("ventanaClase", clase)
+            .putLong("ventanaHora", System.currentTimeMillis())
+            .putBoolean("ventanaEsCandidata", esCandidata)
+            .apply()
+    }
+
+    /** Por qué no se anunció la última ventana que parecía de llamada. */
+    fun guardarMotivo(motivo: String) {
+        val hora = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        preferencias.edit()
+            .putString("motivoDescarte", "$hora $motivo")
+            .apply()
+    }
+
+    /** Que el servicio de accesibilidad está vivo desde esta hora. */
+    fun guardarServicioConectado() {
+        preferencias.edit()
+            .putLong("servicioConectado", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Borra todo lo que se guardó de la última llamada. */
+    fun borrarDiagnostico() {
+        preferencias.edit()
+            .putString("diagnostico", "")
+            .putLong("diagnosticoHora", 0L)
+            .putString("ultimoNombre", "")
+            .putString("ultimoNumero", "")
+            .putInt("ultimasRepeticiones", 0)
+            .putString("ventanaPaquete", "")
+            .putString("ventanaClase", "")
+            .putLong("ventanaHora", 0L)
+            .putBoolean("ventanaEsCandidata", false)
+            .putString("motivoDescarte", "")
             .apply()
     }
 

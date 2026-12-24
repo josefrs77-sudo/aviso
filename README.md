@@ -32,9 +32,35 @@ TalkBack quitó su opción de anunciar llamadas hace años.
   - **Repeticiones**: una cantidad de veces, o hasta que termine el tono.
   - **Probar la voz**: dice un ejemplo sin esperar a que alguien llame.
   - **Permiso de accesibilidad**: abre la pantalla del sistema.
-  - **Última lectura de la pantalla**: lo último que la app alcanzó a leer de la
-    pantalla de la llamada. Si no funciona, ahí se ve por qué.
+  - **Permiso de teléfono**: lo pide. Sirve para saber cuándo suena el teléfono,
+    no leer la pantalla cuando no hay llamada, y repetir el aviso hasta que
+    termine el tono.
+  - **Texto crudo en el diagnóstico**: si se guarda o no el texto tal cual se
+    leyó de la pantalla. Se puede apagar.
+  - **Borrar el diagnóstico**: borra lo guardado de la última llamada.
+  - **Última llamada**: el nombre encontrado, el número, cuántas veces se
+    repitió, y el texto leído si está encendido. Debajo va el estado del
+    servicio de accesibilidad, el último cambio de ventana que se vio (paquete,
+    clase y hora) y el motivo del último descarte. Se refresca solo mientras la
+    pantalla está abierta.
 - **Acerca de**: versión y licencia.
+
+## Privacidad
+
+- El servicio de accesibilidad **no lee nada hasta comprobar** que la ventana
+  activa pertenece a un paquete de marcador o de pantalla de llamada. Si no lo
+  es, la ignora sin mirar su contenido.
+- Solo guarda algo **si la app está encendida y el teléfono está sonando**.
+- El último cambio de ventana se anota **antes** de decidir si es una llamada,
+  porque es lo que hace falta para saber qué muestra un teléfono cuando no
+  funciona. De esa ventana se guardan **solo el paquete, la clase y la hora**:
+  nunca su contenido, ni de la app que sea. Se borra con el resto del
+  diagnóstico.
+- El texto crudo de la pantalla es opcional y se puede borrar desde la app.
+- Todo se queda en el teléfono: la app no tiene permiso de internet.
+- **Pendiente antes de compartirla con más gente:** el texto crudo viene
+  encendido por defecto en esta versión, porque hace falta para probarla. Antes
+  de repartirla, el valor por defecto pasa a apagado.
 
 ## Cómo se instala
 

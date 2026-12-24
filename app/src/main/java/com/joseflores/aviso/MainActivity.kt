@@ -24,9 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -47,8 +49,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-const val VERSION = "0.1.0"
+const val VERSION = "0.1.2"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {
@@ -172,6 +177,18 @@ fun Inicio(
         )
     }
 
+    if (ajustes.activo &&
+        ContextCompat.checkSelfPermission(contexto, Manifest.permission.READ_PHONE_STATE) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Falta el permiso de teléfono. Está en Llamadas.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+
     Fila("Llamadas") { ir(Pantalla.Llamadas) }
     Fila("Acerca de") { ir(Pantalla.Acerca) }
 }
@@ -242,6 +259,65 @@ fun PantallaLlamadas(
         Spacer(Modifier.height(8.dp))
     }
 
+    var telefonoConcedido by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(contexto, Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val lanzadorTelefono = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { concedido -> telefonoConcedido = concedido }
+
+    Fila("Permiso de teléfono: ${if (telefonoConcedido) "Concedido" else "Negado"}") {
+        if (telefonoConcedido) {
+            contexto.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(
+                    android.net.Uri.parse("package:${contexto.packageName}")
+                )
+            )
+        } else {
+            lanzadorTelefono.launch(Manifest.permission.READ_PHONE_STATE)
+        }
+    }
+    Text(
+        text = "Sirve para saber cuándo suena el teléfono: así la app no lee la pantalla " +
+            "cuando no hay llamada, y puede repetir el aviso hasta que termine el tono.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Spacer(Modifier.height(8.dp))
+
+    Fila("Texto crudo en el diagnóstico: ${if (ajustes.textoCrudo) "Sí" else "No"}") {
+        almacen.guardar(ajustes.copy(textoCrudo = !ajustes.textoCrudo))
+        estado.value = almacen.leer()
+    }
+    Text(
+        text = "El texto crudo es lo que la app leyó de la pantalla, tal cual. Solo se " +
+            "guarda cuando la llamada está sonando y la ventana es la de la llamada.",
+        style = MaterialTheme.typography.bodySmall
+    )
+
+    var confirmarBorrado by remember { mutableStateOf(false) }
+    Fila("Borrar el diagnóstico") { confirmarBorrado = true }
+
+    if (confirmarBorrado) {
+        AlertDialog(
+            onDismissRequest = { confirmarBorrado = false },
+            title = { Text("Borrar el diagnóstico") },
+            text = { Text("Se borra lo que se guardó de la última llamada: nombre, número, repeticiones y texto leído.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    almacen.borrarDiagnostico()
+                    estado.value = almacen.leer()
+                    confirmarBorrado = false
+                }) { Text("Borrar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarBorrado = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
     // El diagnóstico se refresca solo mientras esta pantalla está abierta: la
     // llamada puede entrar con la app a la vista y el dato tiene que aparecer sin
     // tocar nada. No mueve el foco: el lector lo lee cuando el usuario lo enfoca.
@@ -266,16 +342,35 @@ fun PantallaLlamadas(
 
 /** El diagnóstico en palabras, para leerlo de un tirón al enfocarlo. */
 fun textoDiagnostico(a: Ajustes): String {
-    if (a.diagnostico.isBlank()) return "Todavía no leyó ninguna llamada."
-    val nombre = a.ultimoNombre.ifBlank { "sin nombre" }
-    val numero = a.ultimoNumero.ifBlank { "sin número" }
-    val veces = when (a.ultimasRepeticiones) {
-        0 -> "ninguna vez todavía"
-        1 -> "1 vez"
-        else -> "${a.ultimasRepeticiones} veces"
+    val partes = ArrayList<String>()
+
+    if (a.diagnostico.isBlank()) {
+        partes.add("Todavía no leyó ninguna llamada.")
+    } else {
+        val nombre = a.ultimoNombre.ifBlank { "sin nombre" }
+        val numero = a.ultimoNumero.ifBlank { "sin número" }
+        val veces = when (a.ultimasRepeticiones) {
+            0 -> "ninguna vez todavía"
+            1 -> "1 vez"
+            else -> "${a.ultimasRepeticiones} veces"
+        }
+        partes.add("Nombre: $nombre. Número: $numero. Repetido: $veces.\n${a.diagnostico}")
     }
-    return "Nombre: $nombre. Número: $numero. Repetido: $veces.\n${a.diagnostico}"
+
+    partes.add(lineaDeServicio(horaDe(a.servicioConectado)))
+    partes.add(
+        lineaDeVentana(a.ventanaPaquete, a.ventanaClase, horaDe(a.ventanaHora), a.ventanaEsCandidata)
+    )
+    if (a.motivoDescarte.isNotBlank()) {
+        partes.add("Último descarte: ${a.motivoDescarte}.")
+    }
+
+    return partes.joinToString("\n")
 }
+
+/** La hora de una marca de tiempo, o vacío si no hay marca. */
+fun horaDe(marca: Long): String =
+    if (marca <= 0L) "" else SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(marca))
 
 @Composable
 fun PantallaAcerca() {

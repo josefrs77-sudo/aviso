@@ -109,3 +109,74 @@ fun armarAnuncio(queLeer: Int, prefijo: String, nombre: String?, numero: String?
     val inicio = prefijo.trim()
     return if (inicio.isEmpty()) valor else "$inicio $valor"
 }
+
+/**
+ * Paquetes que pueden mostrar la pantalla de una llamada. Es una lista corta a
+ * propósito: si un teléfono no está aquí, la app no lee nada en vez de leer de
+ * más. La segunda regla cubre marcadores de otras marcas cuyo paquete lleva
+ * "dialer" y cuya ventana es la de la llamada.
+ */
+private val PAQUETES_DE_LLAMADA = setOf(
+    "com.samsung.android.dialer",
+    "com.samsung.android.incallui",
+    "com.samsung.android.callui",
+    "com.samsung.android.app.telephonyui",
+    "com.android.dialer",
+    "com.android.incallui",
+    "com.android.telecom",
+    "com.google.android.dialer"
+)
+
+fun esPaqueteDeLlamada(paquete: String, clase: String): Boolean {
+    if (paquete in PAQUETES_DE_LLAMADA) return true
+    val p = paquete.lowercase()
+    val c = clase.lowercase()
+    return p.contains("dialer") && (c.contains("incall") || c.contains("callscreen"))
+}
+
+/**
+ * Marcas de una pantalla de llamada. Esta prueba es más ancha que la lista de
+ * arriba a propósito: sirve para dejar pasar la pantalla de un teléfono que no
+ * conocemos y poder anotarla en el diagnóstico. Leer el contenido se decide
+ * después, con las comprobaciones del servicio.
+ */
+private val MARCAS_DE_LLAMADA = listOf("incall", "dialer", "telecom", "telephony", "callui")
+
+fun esCandidataDeLlamada(paquete: String, clase: String): Boolean {
+    if (esPaqueteDeLlamada(paquete, clase)) return true
+    val p = paquete.lowercase()
+    val c = clase.lowercase()
+    return MARCAS_DE_LLAMADA.any { p.contains(it) || c.contains(it) }
+}
+
+/**
+ * Si la ventana parece la de una llamada en curso. Se usa cuando falta el
+ * permiso de teléfono y por lo tanto no se puede saber si está sonando.
+ */
+fun parecePantallaDeLlamadaEnCurso(clase: String): Boolean {
+    val c = clase.lowercase()
+    return c.contains("incall") || c.contains("callscreen") || c.contains("callactivity")
+}
+
+/** Por qué no se anunció la última ventana que parecía de llamada. */
+const val MOTIVO_VENTANA_DISTINTA = "la ventana activa es de otro paquete"
+const val MOTIVO_NO_SUENA = "el teléfono no dice que está sonando"
+const val MOTIVO_SIN_PERMISO_TELEFONO =
+    "falta el permiso de teléfono y la ventana no es la de la llamada en curso"
+const val MOTIVO_SIN_TEXTO = "la ventana de la llamada no tenía texto"
+
+/** La línea del diagnóstico que dice cuál fue el último cambio de ventana. */
+fun lineaDeVentana(paquete: String, clase: String, hora: String, esCandidata: Boolean): String {
+    if (paquete.isBlank()) return "Última ventana: todavía no se vio ninguna."
+    val nombre = if (clase.isBlank()) "$paquete, sin clase" else "$paquete, $clase"
+    val que = if (esCandidata) "Parece de llamada." else "No parece de llamada."
+    return "Última ventana a las $hora: $nombre. $que"
+}
+
+/** La línea del diagnóstico que dice si el servicio llegó a conectarse. */
+fun lineaDeServicio(hora: String): String =
+    if (hora.isBlank()) {
+        "Servicio de accesibilidad: todavía no se ha conectado."
+    } else {
+        "Servicio de accesibilidad: conectado desde las $hora."
+    }

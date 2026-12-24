@@ -26,6 +26,7 @@ object Voz {
     private var hastaElTono = false
     private var sigueSonando: () -> Boolean = { false }
     private var dichas = 0
+    private var pendiente = false
     private var alDecir: (Int) -> Unit = {}
 
     private val oyente = object : UtteranceProgressListener() {
@@ -44,13 +45,21 @@ object Voz {
     }
 
     fun iniciar(contexto: Context) {
-        if (motor != null) return
+        if (motor != null && listo) return
         val app = contexto.applicationContext
         motor = try {
             TextToSpeech(app) { estado ->
                 listo = estado == TextToSpeech.SUCCESS
                 if (listo) {
                     runCatching { motor?.setOnUtteranceProgressListener(oyente) }
+                    // Si el aviso llegó antes de que el motor abriera, se dice
+                    // ahora: es lo que pasa en la primera llamada.
+                    manejador.post {
+                        if (pendiente) {
+                            pendiente = false
+                            decir(generacion)
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -81,12 +90,18 @@ object Voz {
     fun detener() {
         generacion++
         faltan = 0
+        pendiente = false
         runCatching { motor?.stop() }
     }
 
     private fun decir(g: Int) {
         if (g != generacion) return
-        if (!listo) return
+        if (!listo) {
+            // El motor todavía no está listo. No se pierde el aviso: se dice en
+            // cuanto abra.
+            pendiente = true
+            return
+        }
         if (faltan <= 0) return
         faltan--
         dichas++
