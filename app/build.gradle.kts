@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -27,7 +29,7 @@ android {
             create("fija") {
                 storeFile = archivoLlave
                 storeType = "PKCS12"
-                val datos = java.util.Properties()
+                val datos = Properties()
                 propiedadesFirma.inputStream().use { datos.load(it) }
                 storePassword = datos.getProperty("storePassword")
                 keyAlias = datos.getProperty("keyAlias")
