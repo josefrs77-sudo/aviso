@@ -81,7 +81,19 @@ private val ETIQUETAS = setOf(
     "videollamada", "videollamada de voz", "silenciar", "altavoz", "teclado",
     "anadir llamada", "en espera", "espera", "desliza", "desliza para contestar",
     "desliza para rechazar", "para contestar", "para rechazar", "llamada entrante",
-    "llamada de", "perdida", "contacto", "movil", "telefono", "casa", "trabajo"
+    "llamada de", "perdida", "contacto", "movil", "telefono", "casa", "trabajo",
+    "mas opciones", "opciones", "mas", "menu", "cerrar", "atras",
+    "pulse dos veces para abrir", "pulse dos veces", "llamada entrante de"
+)
+
+/**
+ * Trozos que delatan la descripción de un control y no el nombre de una
+ * persona: "Deslice hacia la derecha con dos dedos para responder la llamada",
+ * "Pulse dos veces para abrir", y parecidos.
+ */
+private val TROZOS_DE_CONTROL = listOf(
+    "deslice", "desliza", "pulse dos veces", "para abrir", "para responder",
+    "para rechazar", "para contestar", "con dos dedos", "mas opciones"
 )
 
 private fun normalizar(texto: String): String {
@@ -90,8 +102,15 @@ private fun normalizar(texto: String): String {
     return sinAcentos.trim().trimEnd('.', ':', '…').trim()
 }
 
-/** Textos que son botones o adornos de la pantalla, no el nombre ni el número. */
-fun esEtiquetaDeBoton(texto: String): Boolean = normalizar(texto) in ETIQUETAS
+/**
+ * Textos que son botones o adornos de la pantalla, no el nombre ni el número.
+ * Un nombre de contacto nunca es un botón ni una instrucción para deslizar.
+ */
+fun esEtiquetaDeBoton(texto: String): Boolean {
+    val limpio = normalizar(texto)
+    if (limpio in ETIQUETAS) return true
+    return TROZOS_DE_CONTROL.any { limpio.contains(it) }
+}
 
 /** Arma lo que se va a decir, según lo que el usuario eligió leer. */
 fun armarAnuncio(queLeer: Int, prefijo: String, nombre: String?, numero: String?): String? {
@@ -166,6 +185,13 @@ const val MOTIVO_SIN_PERMISO_TELEFONO =
     "falta el permiso de teléfono y la ventana no es la de la llamada en curso"
 const val MOTIVO_SIN_TEXTO = "la ventana de la llamada no tenía texto"
 
+/** Una ventana abierta, para el diagnóstico y para elegir la de la llamada. */
+data class VentanaVista(
+    val paquete: String,
+    val clase: String,
+    val titulo: String = ""
+)
+
 /**
  * De todas las ventanas abiertas, cuál es la de la llamada.
  *
@@ -175,19 +201,20 @@ const val MOTIVO_SIN_TEXTO = "la ventana de la llamada no tenía texto"
  * ventana que no sea de llamada.
  */
 fun elegirVentanaDeLlamada(
-    ventanas: List<Pair<String, String>>,
+    ventanas: List<VentanaVista>,
     paqueteEvento: String
-): Pair<String, String>? {
-    val candidatas = ventanas.filter { esCandidataDeLlamada(it.first, it.second) }
+): VentanaVista? {
+    val candidatas = ventanas.filter { esCandidataDeLlamada(it.paquete, it.clase) }
     if (candidatas.isEmpty()) return null
-    return candidatas.firstOrNull { it.first == paqueteEvento } ?: candidatas.first()
+    return candidatas.firstOrNull { it.paquete == paqueteEvento } ?: candidatas.first()
 }
 
 /** Todas las ventanas abiertas, en una línea corta para el diagnóstico. */
-fun describirVentanas(ventanas: List<Pair<String, String>>, maximo: Int = 350): String {
+fun describirVentanas(ventanas: List<VentanaVista>, maximo: Int = 350): String {
     if (ventanas.isEmpty()) return ""
-    val texto = ventanas.joinToString("; ") { (paquete, clase) ->
-        if (clase.isBlank()) paquete else "$paquete/$clase"
+    val texto = ventanas.joinToString("; ") { v ->
+        val nombre = if (v.clase.isBlank()) v.paquete else "${v.paquete}/${v.clase}"
+        if (v.titulo.isBlank()) nombre else "$nombre (título: ${v.titulo})"
     }
     return if (texto.length <= maximo) texto else texto.take(maximo - 1) + "…"
 }

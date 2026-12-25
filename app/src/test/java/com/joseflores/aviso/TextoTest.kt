@@ -147,11 +147,17 @@ class TextoTest {
     @Test
     fun laLlamadaSeEncuentraAunqueLaVentanaActivaSeaOtra() {
         val ventanas = listOf(
-            "com.android.systemui" to "android.widget.ImageView",
-            "com.samsung.android.incallui" to "com.samsung.android.incallui.InCallActivity"
+            VentanaVista("com.android.systemui", "android.widget.ImageView"),
+            VentanaVista(
+                "com.samsung.android.incallui",
+                "com.samsung.android.incallui.InCallActivity"
+            )
         )
         assertEquals(
-            "com.samsung.android.incallui" to "com.samsung.android.incallui.InCallActivity",
+            VentanaVista(
+                "com.samsung.android.incallui",
+                "com.samsung.android.incallui.InCallActivity"
+            ),
             elegirVentanaDeLlamada(ventanas, "com.android.systemui")
         )
     }
@@ -159,11 +165,11 @@ class TextoTest {
     @Test
     fun siHayVariasDeLlamadaGanaLaDelEvento() {
         val ventanas = listOf(
-            "com.samsung.android.incallui" to "com.samsung.android.incallui.InCallActivity",
-            "com.samsung.android.dialer" to "com.samsung.android.dialer.MainActivity"
+            VentanaVista("com.samsung.android.incallui", "android.widget.FrameLayout"),
+            VentanaVista("com.samsung.android.dialer", "com.samsung.android.dialer.MainActivity")
         )
         assertEquals(
-            "com.samsung.android.dialer" to "com.samsung.android.dialer.MainActivity",
+            VentanaVista("com.samsung.android.dialer", "com.samsung.android.dialer.MainActivity"),
             elegirVentanaDeLlamada(ventanas, "com.samsung.android.dialer")
         )
     }
@@ -171,8 +177,8 @@ class TextoTest {
     @Test
     fun sinVentanaDeLlamadaNoSeEligeNinguna() {
         val ventanas = listOf(
-            "com.android.systemui" to "android.widget.ImageView",
-            "com.whatsapp" to "com.whatsapp.Conversation"
+            VentanaVista("com.android.systemui", "android.widget.ImageView"),
+            VentanaVista("com.whatsapp", "com.whatsapp.Conversation")
         )
         assertNull(elegirVentanaDeLlamada(ventanas, "com.android.systemui"))
     }
@@ -180,14 +186,35 @@ class TextoTest {
     @Test
     fun lasVentanasSeCuentanTodasEnUnaLinea() {
         val ventanas = listOf(
-            "com.android.systemui" to "android.widget.ImageView",
-            "com.samsung.android.incallui" to ""
+            VentanaVista("com.android.systemui", "android.widget.ImageView"),
+            VentanaVista("com.samsung.android.incallui", "", "Llamada entrante")
         )
         assertEquals(
-            "com.android.systemui/android.widget.ImageView; com.samsung.android.incallui",
+            "com.android.systemui/android.widget.ImageView; " +
+                "com.samsung.android.incallui (título: Llamada entrante)",
             describirVentanas(ventanas)
         )
         assertEquals("", describirVentanas(emptyList()))
+    }
+
+    @Test
+    fun lasDescripcionesDeLosBotonesNoSonNombres() {
+        assertTrue(esEtiquetaDeBoton("Más opciones, Pulse dos veces para abrir."))
+        assertTrue(esEtiquetaDeBoton("Más opciones"))
+        assertTrue(
+            esEtiquetaDeBoton("Responder, Deslice hacia la derecha con dos dedos para responder la llamada.")
+        )
+        assertTrue(
+            esEtiquetaDeBoton("Rechazar, Deslice hacia la izquierda con dos dedos para rechazar la llamada.")
+        )
+        assertTrue(esEtiquetaDeBoton("Llamada entrante"))
+    }
+
+    @Test
+    fun unNombreDeContactoNoEsBotonNiInstruccion() {
+        assertEquals(false, esEtiquetaDeBoton("María Fernanda López"))
+        assertEquals(false, esEtiquetaDeBoton("Mamá"))
+        assertEquals(false, esEtiquetaDeBoton("Ferretería El Tornillo"))
     }
 
     @Test

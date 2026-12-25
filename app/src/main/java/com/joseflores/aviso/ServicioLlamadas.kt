@@ -40,12 +40,16 @@ class ServicioLlamadas : AccessibilityService() {
     /** La última ventana anotada, para no escribir en cada evento repetido. */
     private var ventanaAnotada = ""
 
-    /** Una ventana abierta: su paquete, su clase y su raíz para leerla. */
+    /** Una ventana abierta: su paquete, su clase, su título y su raíz. */
     private data class Ventana(
         val paquete: String,
         val clase: String,
+        val titulo: String,
         val raiz: AccessibilityNodeInfo
     )
+
+    /** Un texto de la pantalla, y si viene de un control y no de un dato. */
+    private data class Texto(val valor: String, val esControl: Boolean)
 
     @Suppress("DEPRECATION")
     override fun onServiceConnected() {
@@ -120,7 +124,7 @@ class ServicioLlamadas : AccessibilityService() {
         // Todas las ventanas abiertas, con su paquete y su clase, para el
         // diagnóstico. De ninguna se lee el contenido.
         val abiertas = ventanasAbiertas()
-        almacen.guardarVentanas(describirVentanas(abiertas.map { it.paquete to it.clase }))
+        almacen.guardarVentanas(describirVentanas(abiertas.map { it.vista() }))
 
         // La llamada se busca entre todas las ventanas, no solo en la activa.
         val elegida = elegirVentana(abiertas, paquete)
@@ -148,10 +152,17 @@ class ServicioLlamadas : AccessibilityService() {
             return
         }
 
-        val numero = textos.firstOrNull { pareceNumero(it) }
+        // El número: un número es un dato, no una etiqueta, así que se toma de
+        // cualquier texto, sea o no de un control.
+        val numero = textos.firstOrNull { pareceNumero(it.valor) }?.valor
+
+        // El nombre, solo de un texto que no sea un botón ni una instrucción.
+        // Si no hay ninguno, se queda sin nombre: no se rellena con lo que haya.
         val nombre = textos.firstOrNull {
-            it != numero && !pareceNumero(it) && !esEtiquetaDeBoton(it) && it.length in 2..60
-        }
+            !it.esControl && it.valor != numero && !pareceNumero(it.valor) &&
+                !esEtiquetaDeBoton(it.valor) && it.valor.length in 2..60
+        }?.valor
+
         val numeroAgrupado = numero?.let { agruparNumero(it) }
 
         val queDecir = armarAnuncio(ajustes.queLeer, ajustes.prefijo, nombre, numeroAgrupado)
@@ -165,7 +176,9 @@ class ServicioLlamadas : AccessibilityService() {
             queDecir
         }
         val crudo = if (ajustes.textoCrudo) {
-            "\nTexto en pantalla: " + textos.take(12).joinToString(" · ")
+            "\nTexto en pantalla: " + textos.take(14).joinToString(" · ") {
+                if (it.esControl) "(botón) ${it.valor}" else it.valor
+            }
         } else {
             ""
         }
@@ -192,8 +205,9 @@ class ServicioLlamadas : AccessibilityService() {
             val paquete = raiz.packageName?.toString() ?: continue
             if (paquete == packageName) continue
             val clase = raiz.className?.toString() ?: ""
+            val titulo = runCatching { ventana.title?.toString() ?: "" }.getOrDefault("")
             if (salida.none { it.paquete == paquete && it.clase == clase }) {
-                salida.add(Ventana(paquete, clase, raiz))
+                salida.add(Ventana(paquete, clase, titulo, raiz))
             }
         }
         return salida
@@ -201,28 +215,49 @@ class ServicioLlamadas : AccessibilityService() {
 
     /** La ventana de la llamada, elegida entre todas las abiertas. */
     private fun elegirVentana(abiertas: List<Ventana>, paqueteEvento: String): Ventana? {
-        val elegida = elegirVentanaDeLlamada(abiertas.map { it.paquete to it.clase }, paqueteEvento)
+        val elegida = elegirVentanaDeLlamada(abiertas.map { it.vista() }, paqueteEvento)
             ?: return null
-        return abiertas.firstOrNull { it.paquete == elegida.first && it.clase == elegida.second }
+        return abiertas.firstOrNull {
+            it.paquete == elegida.paquete && it.clase == elegida.clase
+        }
     }
+
+    private fun Ventana.vista(): VentanaVista = VentanaVista(paquete, clase, titulo)
 
     /** El motivo del descarte, diciendo cuál ventana se usó. */
     private fun conVentana(motivo: String, ventana: Ventana): String =
         "$motivo; ventana usada: ${ventana.paquete}/${ventana.clase}"
 
-    /** Junta los textos de la ventana que ya se comprobó que es la llamada. */
-    private fun textosDeLaVentana(ventana: AccessibilityNodeInfo): List<String> {
-        val salida = LinkedHashSet<String>()
+    /** Junta los textos de la ventana de la llamada, marcando los de controles. */
+    private fun textosDeLaVentana(ventana: AccessibilityNodeInfo): List<Texto> {
+        val salida = LinkedHashMap<String, Boolean>()
         recorrer(ventana, 0, salida)
-        return salida.toList()
+        return salida.map { Texto(it.key, it.value) }
     }
 
-    private fun recorrer(nodo: AccessibilityNodeInfo?, nivel: Int, salida: MutableSet<String>) {
+    private fun recorrer(
+        nodo: AccessibilityNodeInfo?,
+        nivel: Int,
+        salida: MutableMap<String, Boolean>
+    ) {
         if (nodo == null || nivel > 15) return
-        nodo.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { salida.add(it) }
-        nodo.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { salida.add(it) }
+        val control = esControl(nodo)
+        nodo.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            salida[it] = (salida[it] ?: false) || control
+        }
+        nodo.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            salida[it] = (salida[it] ?: false) || control
+        }
         for (i in 0 until nodo.childCount) {
             recorrer(nodo.getChild(i), nivel + 1, salida)
         }
+    }
+
+    /** Si el nodo es un control con el que se puede interactuar. */
+    private fun esControl(nodo: AccessibilityNodeInfo): Boolean {
+        if (nodo.isClickable) return true
+        if (nodo.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) return true
+        val clase = nodo.className?.toString()?.lowercase() ?: ""
+        return clase.contains("button") || clase.contains("switch") || clase.contains("checkbox")
     }
 }
