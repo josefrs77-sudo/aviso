@@ -31,7 +31,7 @@ class ServicioVoz : Service() {
         } else {
             startForeground(ID, notificacion)
         }
-        Voz.iniciar(this)
+        Voz.iniciar(this, AlmacenAjustes(this).leer())
         return START_STICKY
     }
 

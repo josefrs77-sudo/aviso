@@ -298,4 +298,88 @@ class TextoTest {
         // Solo se quita la etiqueta del tipo cuando viene con separador.
         assertEquals("Rosa Trabajo", limpiarNombre("Rosa Trabajo"))
     }
+    @Test
+    fun noSePierdeLaSegundaLectura() {
+        // Lo que pasó en la llamada de Jesús: intentos 1, 3 y 4, sin el 2.
+        val lista = mutableListOf<String>()
+        guardarLectura(lista, "1 sin ventana")
+        guardarLectura(lista, "2 sin ventana")
+        guardarLectura(lista, "3 con número")
+        guardarLectura(lista, "4 con número y nombre")
+        assertEquals(
+            listOf("1 sin ventana", "2 sin ventana", "3 con número", "4 con número y nombre"),
+            lista
+        )
+    }
+
+    @Test
+    fun laListaDeLecturasSeRecortaSinPerderLosExtremos() {
+        val lista = mutableListOf<String>()
+        for (i in 1..12) guardarLectura(lista, "$i")
+        assertEquals(8, lista.size)
+        assertEquals("1", lista.first())
+        assertEquals("12", lista.last())
+    }
+
+    @Test
+    fun laLecturaQueAnuncioNuncaSePierde() {
+        val lista = mutableListOf<String>()
+        for (i in 1..6) guardarLectura(lista, "$i")
+        lista[5] = lista[5] + MARCA_ANUNCIADO
+        for (i in 7..20) guardarLectura(lista, "$i")
+        assertEquals(8, lista.size)
+        assertTrue(lista.any { it.contains(MARCA_ANUNCIADO) })
+        assertEquals("1", lista.first())
+        assertEquals("20", lista.last())
+    }
+    @Test
+    fun elCanalDaLaVueltaYSusEtiquetasSeLeen() {
+        assertEquals(CANAL_TIMBRE, siguienteCanal(CANAL_NOTIFICACIONES))
+        assertEquals(CANAL_MULTIMEDIA, siguienteCanal(CANAL_TIMBRE))
+        assertEquals(CANAL_ALARMA, siguienteCanal(CANAL_MULTIMEDIA))
+        assertEquals(CANAL_NOTIFICACIONES, siguienteCanal(CANAL_ALARMA))
+        assertEquals("Notificaciones", etiquetaCanal(CANAL_NOTIFICACIONES))
+        assertEquals("Timbre", etiquetaCanal(CANAL_TIMBRE))
+        assertEquals("Multimedia", etiquetaCanal(CANAL_MULTIMEDIA))
+        assertEquals("Alarma", etiquetaCanal(CANAL_ALARMA))
+    }
+
+    @Test
+    fun laNotaDelCanalDiceLoQueSeCalla() {
+        assertTrue(notaDelCanal(CANAL_NOTIFICACIONES).contains("vibración"))
+        assertTrue(notaDelCanal(CANAL_TIMBRE).contains("vibración"))
+        assertTrue(notaDelCanal(CANAL_MULTIMEDIA).contains("Se oye"))
+        assertTrue(notaDelCanal(CANAL_ALARMA).contains("Se oye"))
+        // La única que avisa del silencio total es la alarma, porque a ella sí le pega.
+        assertTrue(notaDelCanal(CANAL_ALARMA).contains("silencio total"))
+    }
+
+    @Test
+    fun velocidadYTonoUsanLaMismaEscalaQueTictac() {
+        // De 10 a 100, de diez en diez, con el 50 de centro: lo mismo que Tictac,
+        // para que los números signifiquen lo mismo en las dos apps.
+        assertEquals(10, VOZ_MINIMO)
+        assertEquals(100, VOZ_MAXIMO)
+        assertEquals(10, VOZ_PASO)
+        assertEquals(50, VOZ_NORMAL)
+        assertEquals(60, siguienteVelocidad(50))
+        assertEquals(100, siguienteVelocidad(90))
+        assertEquals(10, siguienteVelocidad(100))
+        assertEquals(60, siguienteTono(50))
+        assertEquals(100, siguienteTono(90))
+        assertEquals(10, siguienteTono(100))
+        // El 50 es la voz normal: 50 / 50 = 1.0.
+        assertEquals(1.0f, VOZ_NORMAL / 50f, 0.001f)
+        assertTrue(etiquetaVelocidad(50).startsWith("50 %"))
+        assertTrue(etiquetaVelocidad(50).contains("normal"))
+        assertTrue(etiquetaTono(50).contains("normal"))
+        assertTrue(etiquetaVelocidad(100).startsWith("100 %"))
+        assertTrue(etiquetaTono(10).startsWith("10 %"))
+    }
+
+    @Test
+    fun laVozElegidaSeNombraOSediceLaDelMotor() {
+        assertEquals("La del motor", etiquetaVoz(""))
+        assertEquals("es-us-x-sfb-local", etiquetaVoz("es-us-x-sfb-local"))
+    }
 }

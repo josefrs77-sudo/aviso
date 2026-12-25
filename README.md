@@ -41,6 +41,15 @@ TalkBack quitó su opción de anunciar llamadas hace años.
     pantalla: si no hay uno de verdad, se anuncia solo el número.
   - **Repeticiones**: una cantidad de veces, o hasta que termine el tono.
   - **Probar la voz**: dice un ejemplo sin esperar a que alguien llame.
+  - **Motor de voz**: no se elige; se usa el del teléfono, el mismo que el lector
+    de pantalla, y la app dice cuál responde de verdad.
+  - **Voz**: abre la lista de voces del motor, en español primero, sin las que no
+    están descargadas ni las que piden internet.
+  - **Velocidad** y **Tono**: de lenta a rapidísima y de muy grave a muy agudo,
+    con lo normal en el centro.
+  - **Canal de audio**: Notificaciones, Timbre, Multimedia o Alarma. Cada uno
+    tiene su propio volumen, y la app dice cuál se calla en vibración o silencio.
+  - **Restablecer la voz**: vuelve todo a la voz del teléfono.
   - **Permiso de accesibilidad**: abre la pantalla del sistema.
   - **Permiso de teléfono**: lo pide. Sirve para saber cuándo suena el teléfono,
     no leer la pantalla cuando no hay llamada, y repetir el aviso hasta que
@@ -57,11 +66,15 @@ TalkBack quitó su opción de anunciar llamadas hace años.
     servicio de accesibilidad, los últimos tres cambios de estado de llamada con
     su hora, el último cambio de ventana que se vio (paquete, clase y hora), las
     ventanas abiertas que había cuando se encontró la ventana de la llamada, las
-    últimas lecturas con su hora y lo que se encontró en cada una, y el motivo
-    del último descarte. Se refresca solo mientras la pantalla está abierta.
+    lecturas de la ventana con su hora y lo que se encontró en cada una (hasta
+    ocho, marcando con "anunciado" la que se dijo en voz alta), y el motivo del
+    último descarte. Se refresca solo mientras la pantalla está abierta.
     El texto guardado tiene un tope de 900 caracteres; si se pasa, termina en
     `[cortado]` para que se sepa que falta lo de abajo y no parezca que la app no
     vio nada.
+- **Menú**: el interruptor **Aviso** (activado o desactivado, dicho al abrirlo y
+  al tocarlo), y **Acerca de**. El interruptor vive aquí y no en la pantalla
+  principal, porque se toca poco; la pantalla principal avisa si está apagado.
 - **Acerca de**: versión y licencia.
 
 ## Privacidad
@@ -110,6 +123,13 @@ Después hay que darle dos permisos, en este orden:
 3. **Contactos** (opcional): para buscar en la agenda el nombre del número que
    llama. Sin él la app sigue funcionando: dice el nombre si la pantalla lo trae
    y, si no, dice el número.
+
+## Documentos del proyecto
+
+- `docs/renglones.md`: la forma de los renglones que muestran un valor y cambian
+  al tocarlos, y el plan C cuando uno se resiste.
+- `docs/voz-y-notificaciones.md`: el plan para elegir la voz y para leer
+  notificaciones, con las opciones y sus contras.
 
 ## Licencia
 

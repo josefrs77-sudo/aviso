@@ -19,6 +19,14 @@ data class Ajustes(
     // PENDIENTE PARA CUANDO SE COMPARTA CON OTROS USUARIOS CIEGOS: dejarlo en
     // false, y que cada quien lo encienda si lo necesita.
     val textoCrudo: Boolean = true,
+    // La voz: con qué motor, con qué voz, y a qué velocidad y tono. El 50 es la
+    // voz normal del motor, como en Tictac.
+    val motor: String = "",
+    val voz: String = "",
+    val velocidad: Int = 50,
+    val tono: Int = 50,
+    // Por dónde sale la voz: notificaciones, timbre, multimedia o alarma.
+    val canal: Int = CANAL_NOTIFICACIONES,
     // Lo último que se vio, para el diagnóstico: solo paquete, clase y hora.
     val ventanaPaquete: String = "",
     val ventanaClase: String = "",
@@ -53,6 +61,11 @@ class AlmacenAjustes(context: Context) {
         ultimasRepeticiones = preferencias.getInt("ultimasRepeticiones", 0),
         // Mismo pendiente que arriba: al compartir la app, el defecto pasa a false.
         textoCrudo = preferencias.getBoolean("textoCrudo", true),
+        motor = preferencias.getString("motor", "") ?: "",
+        voz = preferencias.getString("voz", "") ?: "",
+        velocidad = preferencias.getInt("velocidad", 50),
+        tono = preferencias.getInt("tono", 50),
+        canal = preferencias.getInt("canal", CANAL_NOTIFICACIONES),
         ventanaPaquete = preferencias.getString("ventanaPaquete", "") ?: "",
         ventanaClase = preferencias.getString("ventanaClase", "") ?: "",
         ventanaHora = preferencias.getLong("ventanaHora", 0L),
@@ -89,6 +102,36 @@ class AlmacenAjustes(context: Context) {
 
     fun guardarTextoCrudo(valor: Boolean) {
         preferencias.edit().putBoolean("textoCrudo", valor).apply()
+    }
+
+    fun guardarMotor(valor: String) {
+        preferencias.edit().putString("motor", valor).apply()
+    }
+
+    fun guardarVoz(valor: String) {
+        preferencias.edit().putString("voz", valor).apply()
+    }
+
+    fun guardarVelocidad(valor: Int) {
+        preferencias.edit().putInt("velocidad", valor).apply()
+    }
+
+    fun guardarTono(valor: Int) {
+        preferencias.edit().putInt("tono", valor).apply()
+    }
+
+    fun guardarCanal(valor: Int) {
+        preferencias.edit().putInt("canal", valor).apply()
+    }
+
+    /** Vuelve la voz a la del teléfono, sin tocar nada más. */
+    fun restablecerVoz() {
+        preferencias.edit()
+            .putString("motor", "")
+            .putString("voz", "")
+            .putInt("velocidad", 50)
+            .putInt("tono", 50)
+            .apply()
     }
 
     /** Lo último que la app alcanzó a leer de la pantalla de la llamada. */

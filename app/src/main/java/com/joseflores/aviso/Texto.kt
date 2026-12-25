@@ -272,6 +272,30 @@ fun recortarDiagnostico(texto: String, maximo: Int = TOPE_DIAGNOSTICO): String {
     return texto.take((maximo - 1).coerceAtLeast(0)) + "…"
 }
 
+/** Marca que una lectura es la que se anunció. */
+const val MARCA_ANUNCIADO = " · anunciado"
+
+/**
+ * Guarda una lectura de la ventana y recorta la lista a [maximo].
+ *
+ * Se van las del medio: la primera explica cómo estaba la pantalla al empezar,
+ * la última cómo terminó, y la que anunció dice qué se oyó. Las de en medio son
+ * las que menos falta hacen cuando hay que leer el diagnóstico.
+ */
+fun guardarLectura(
+    lista: MutableList<String>,
+    linea: String,
+    maximo: Int = 8
+): MutableList<String> {
+    lista.add(linea)
+    while (lista.size > maximo) {
+        val quitar = (1 until lista.size - 1)
+            .firstOrNull { !lista[it].contains(MARCA_ANUNCIADO) } ?: 1
+        lista.removeAt(quitar)
+    }
+    return lista
+}
+
 /** La línea del diagnóstico con las ventanas que se vieron en ese momento. */
 fun lineaDeVentanasAbiertas(texto: String): String =
     if (texto.isBlank()) {
@@ -310,3 +334,83 @@ fun lineaDeServicio(hora: String): String =
     } else {
         "Servicio de accesibilidad: conectado desde las $hora."
     }
+
+/** Por dónde sale la voz. */
+const val CANAL_NOTIFICACIONES = 0
+const val CANAL_TIMBRE = 1
+const val CANAL_MULTIMEDIA = 2
+const val CANAL_ALARMA = 3
+
+fun etiquetaCanal(valor: Int): String = when (valor) {
+    CANAL_TIMBRE -> "Timbre"
+    CANAL_MULTIMEDIA -> "Multimedia"
+    CANAL_ALARMA -> "Alarma"
+    else -> "Notificaciones"
+}
+
+fun siguienteCanal(valor: Int): Int = (valor + 1) % 4
+
+/**
+ * Lo que hay que saber del canal elegido, dicho sin adornos. En vibración o
+ * silencio, el canal de notificaciones y el de timbre se callan; el de
+ * multimedia y el de alarma se oyen. Con el No molestar en silencio total se
+ * calla también la alarma.
+ */
+fun notaDelCanal(valor: Int): String = when (valor) {
+    CANAL_TIMBRE ->
+        "Volumen: el de timbre. En vibración o en silencio no se oye."
+    CANAL_MULTIMEDIA ->
+        "Volumen: el de multimedia. Se oye también en vibración y en silencio."
+    CANAL_ALARMA ->
+        "Volumen: el de alarma. Se oye también en vibración y en silencio, " +
+            "menos con el No molestar en silencio total."
+    else ->
+        "Volumen: el de notificaciones. En vibración o en silencio no se oye."
+}
+
+/**
+ * Velocidad y tono, en la misma escala que Tictac: de 10 a 100, de diez en diez,
+ * con el 50 de centro. El 50 es la voz normal del motor (50 / 50 = 1.0), y así
+ * los números significan lo mismo en las dos apps de José.
+ */
+const val VOZ_MINIMO = 10
+const val VOZ_MAXIMO = 100
+const val VOZ_PASO = 10
+const val VOZ_NORMAL = 50
+
+fun etiquetaVelocidad(valor: Int): String = when (valor) {
+    10 -> "10 %, muy lenta"
+    20 -> "20 %, lenta"
+    30 -> "30 %, bastante lenta"
+    40 -> "40 %, un poco lenta"
+    50 -> "50 %, normal"
+    60 -> "60 %, un poco rápida"
+    70 -> "70 %, rápida"
+    80 -> "80 %, bastante rápida"
+    90 -> "90 %, muy rápida"
+    else -> "100 %, rapidísima"
+}
+
+fun siguienteVelocidad(valor: Int): Int = siguienteEnLaEscala(valor)
+
+fun etiquetaTono(valor: Int): String = when (valor) {
+    10 -> "10 %, muy grave"
+    20 -> "20 %, grave"
+    30 -> "30 %, bastante grave"
+    40 -> "40 %, un poco grave"
+    50 -> "50 %, normal"
+    60 -> "60 %, un poco agudo"
+    70 -> "70 %, agudo"
+    80 -> "80 %, bastante agudo"
+    90 -> "90 %, muy agudo"
+    else -> "100 %, muy agudo"
+}
+
+fun siguienteTono(valor: Int): Int = siguienteEnLaEscala(valor)
+
+/** Sube de diez en diez y vuelve al principio después del tope. */
+private fun siguienteEnLaEscala(valor: Int): Int =
+    if (valor >= VOZ_MAXIMO || valor < VOZ_MINIMO) VOZ_MINIMO else valor + VOZ_PASO
+
+/** Cómo se llama la voz elegida en el renglón: su nombre, o "la del motor". */
+fun etiquetaVoz(voz: String): String = if (voz.isBlank()) "La del motor" else voz

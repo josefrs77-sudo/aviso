@@ -57,7 +57,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val VERSION = "0.1.8"
+const val VERSION = "0.1.9"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {
@@ -103,6 +103,8 @@ fun TemaAviso(contenido: @Composable () -> Unit) {
 sealed interface Pantalla {
     data object Inicio : Pantalla
     data object Llamadas : Pantalla
+    data object Menu : Pantalla
+    data object Voces : Pantalla
     data object Acerca : Pantalla
 }
 
@@ -122,7 +124,9 @@ fun AppAviso(estado: MutableState<Ajustes>, almacen: AlmacenAjustes) {
         ) {
             when (pantalla) {
                 Pantalla.Inicio -> Inicio(estado, almacen, contexto) { pantalla = it }
-                Pantalla.Llamadas -> PantallaLlamadas(estado, almacen, contexto)
+                Pantalla.Llamadas -> PantallaLlamadas(estado, almacen, contexto) { pantalla = it }
+                Pantalla.Menu -> PantallaMenu(estado, almacen, contexto) { pantalla = it }
+                Pantalla.Voces -> PantallaVoces(estado, almacen, contexto) { pantalla = it }
                 Pantalla.Acerca -> PantallaAcerca()
             }
         }
@@ -137,9 +141,6 @@ fun Inicio(
     ir: (Pantalla) -> Unit
 ) {
     val ajustes = estado.value
-    val lanzadorPermiso = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { }
 
     Text(
         text = "Aviso",
@@ -154,24 +155,23 @@ fun Inicio(
     )
     Spacer(Modifier.height(16.dp))
 
-    FilaConValor("Activo", if (ajustes.activo) "Sí" else "No") {
-        val nuevo = !ajustes.activo
-        if (nuevo) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                lanzadorPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            arrancarServicioVoz(contexto)
+    // El interruptor vive en el menú, como pidió José: se toca poco y en la
+    // pantalla principal robaría un deslizamiento. Aquí solo se dice cómo está,
+    // para que nunca se quede sin saber por qué no anunció nada.
+    Text(
+        text = if (ajustes.activo) {
+            "Aviso activado."
         } else {
-            contexto.stopService(Intent(contexto, ServicioVoz::class.java))
-            Voz.detener()
+            "Aviso desactivado. Ábrelo en Menú y actívalo."
+        },
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (ajustes.activo) {
+            MaterialTheme.colorScheme.onBackground
+        } else {
+            MaterialTheme.colorScheme.primary
         }
-        almacen.guardarActivo(nuevo)
-        estado.value = almacen.leer()
-        if (nuevo) "Sí" else "No"
-    }
+    )
+    Spacer(Modifier.height(8.dp))
 
     if (ajustes.activo && !accesibilidadActiva(contexto)) {
         Spacer(Modifier.height(8.dp))
@@ -206,6 +206,53 @@ fun Inicio(
     }
 
     Fila("Llamadas") { ir(Pantalla.Llamadas) }
+    Fila("Menú") { ir(Pantalla.Menu) }
+}
+
+@Composable
+fun PantallaMenu(
+    estado: MutableState<Ajustes>,
+    almacen: AlmacenAjustes,
+    contexto: Context,
+    ir: (Pantalla) -> Unit
+) {
+    val ajustes = estado.value
+    val lanzadorPermiso = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    Text(
+        text = "Menú",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+
+    FilaConValor("Aviso", if (ajustes.activo) "Activado" else "Desactivado") {
+        val nuevo = !ajustes.activo
+        if (nuevo) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                lanzadorPermiso.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            arrancarServicioVoz(contexto)
+        } else {
+            contexto.stopService(Intent(contexto, ServicioVoz::class.java))
+            Voz.detener()
+        }
+        almacen.guardarActivo(nuevo)
+        estado.value = almacen.leer()
+        if (nuevo) "Activado" else "Desactivado"
+    }
+    Text(
+        text = "El interruptor de las notificaciones llegará con esa parte, y también vivirá aquí.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Spacer(Modifier.height(8.dp))
+
     Fila("Acerca de") { ir(Pantalla.Acerca) }
 }
 
@@ -213,7 +260,8 @@ fun Inicio(
 fun PantallaLlamadas(
     estado: MutableState<Ajustes>,
     almacen: AlmacenAjustes,
-    contexto: Context
+    contexto: Context,
+    ir: (Pantalla) -> Unit
 ) {
     val ajustes = estado.value
     val foco = LocalFocusManager.current
@@ -259,10 +307,71 @@ fun PantallaLlamadas(
     }
 
     Fila("Probar la voz") {
-        Voz.iniciar(contexto)
+        Voz.iniciar(contexto, ajustes)
         val ejemplo = armarAnuncio(ajustes.queLeer, ajustes.prefijo, "Juan", agruparNumero("8712345678"))
             ?: "Llamada entrante"
         Voz.hablar(ejemplo, 1, false, { false })
+    }
+
+    Spacer(Modifier.height(16.dp))
+    Text(
+        text = "Cómo se oye",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+
+    // El motor no se elige: se usa el del teléfono, como el lector de pantalla.
+    // Aquí se dice cuál responde de verdad, que en un Samsung es el de Google.
+    var nombreMotor by remember { mutableStateOf("") }
+    LaunchedEffect(ajustes.motor) {
+        Motor.nombreDelMotor(contexto, ajustes.motor) { nombreMotor = it }
+    }
+    Text(
+        text = "Motor de voz: ${nombreMotor.ifBlank { "buscándolo…" }}",
+        style = MaterialTheme.typography.bodyMedium
+    )
+    Text(
+        text = "Es el del teléfono, el mismo que usa el lector de pantalla.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Spacer(Modifier.height(8.dp))
+
+    Fila("Voz: ${etiquetaVoz(ajustes.voz)}") { ir(Pantalla.Voces) }
+
+    FilaConValor("Velocidad", etiquetaVelocidad(ajustes.velocidad)) {
+        val nuevo = siguienteVelocidad(ajustes.velocidad)
+        almacen.guardarVelocidad(nuevo)
+        estado.value = almacen.leer()
+        Voz.iniciar(contexto, almacen.leer())
+        etiquetaVelocidad(nuevo)
+    }
+
+    FilaConValor("Tono", etiquetaTono(ajustes.tono)) {
+        val nuevo = siguienteTono(ajustes.tono)
+        almacen.guardarTono(nuevo)
+        estado.value = almacen.leer()
+        Voz.iniciar(contexto, almacen.leer())
+        etiquetaTono(nuevo)
+    }
+
+    FilaConValor("Canal de audio", etiquetaCanal(ajustes.canal)) {
+        val nuevo = siguienteCanal(ajustes.canal)
+        almacen.guardarCanal(nuevo)
+        estado.value = almacen.leer()
+        Voz.iniciar(contexto, almacen.leer())
+        etiquetaCanal(nuevo)
+    }
+    Text(
+        text = notaDelCanal(ajustes.canal),
+        style = MaterialTheme.typography.bodySmall
+    )
+    Spacer(Modifier.height(8.dp))
+
+    Fila("Restablecer la voz") {
+        almacen.restablecerVoz()
+        estado.value = almacen.leer()
+        Voz.iniciar(contexto, almacen.leer())
     }
 
     FilaConValor(
@@ -435,6 +544,64 @@ fun horaDe(marca: Long): String =
     if (marca <= 0L) "" else SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(marca))
 
 @Composable
+fun PantallaVoces(
+    estado: MutableState<Ajustes>,
+    almacen: AlmacenAjustes,
+    contexto: Context,
+    ir: (Pantalla) -> Unit
+) {
+    val ajustes = estado.value
+    var voces by remember { mutableStateOf<List<Motor.OpcionDeVoz>?>(null) }
+
+    LaunchedEffect(ajustes.motor) {
+        Motor.voces(contexto, ajustes.motor) { voces = it }
+    }
+
+    Text(
+        text = "Voz",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+
+    Fila("Volver a Llamadas") { ir(Pantalla.Llamadas) }
+
+    FilaElegible("La del motor", ajustes.voz.isBlank()) {
+        almacen.guardarVoz("")
+        estado.value = almacen.leer()
+        Voz.iniciar(contexto, almacen.leer())
+    }
+
+    val lista = voces
+    when {
+        lista == null -> Text(
+            text = "Buscando las voces del teléfono…",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        lista.isEmpty() -> Text(
+            text = "Este motor no ofrece voces para elegir. Se queda la del motor.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        else -> {
+            Text(
+                text = "Voces del teléfono: ${lista.size}. Solo se muestran las que ya " +
+                    "están descargadas y no piden internet.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(8.dp))
+            for (v in lista) {
+                FilaElegible(v.etiqueta, ajustes.voz == v.id) {
+                    almacen.guardarVoz(v.id)
+                    estado.value = almacen.leer()
+                    Voz.iniciar(contexto, almacen.leer())
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun PantallaAcerca() {
     Text(
         text = "Acerca de",
@@ -494,6 +661,32 @@ fun Fila(etiqueta: String, alTocar: () -> Unit) {
  *
  * `alTocar` devuelve el valor nuevo ya escrito, para anunciar ese y no el viejo.
  */
+/**
+ * Un renglón de una lista donde se elige una cosa: dice si está elegido y, al
+ * tocarlo, lo anuncia. La forma es la de docs/renglones.md: etiqueta fija, el
+ * estado como descripción de estado y el anuncio al tocar.
+ */
+@Composable
+fun FilaElegible(etiqueta: String, elegida: Boolean, alTocar: () -> Unit) {
+    val vista = LocalView.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.RadioButton) {
+                alTocar()
+                vista.announceForAccessibility("Elegida: $etiqueta")
+            }
+            .semantics { stateDescription = if (elegida) "Elegida" else "No elegida" }
+            .padding(horizontal = 4.dp, vertical = 16.dp)
+    ) {
+        Text(
+            text = etiqueta,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+    }
+}
+
 @Composable
 fun FilaConValor(etiqueta: String, valor: String, alTocar: () -> String) {
     val vista = LocalView.current

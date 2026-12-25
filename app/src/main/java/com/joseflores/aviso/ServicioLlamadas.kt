@@ -100,8 +100,12 @@ class ServicioLlamadas : AccessibilityService() {
         /** Tope de lecturas por llamada: unos veinte segundos. */
         private const val MAXIMO_INTENTOS = 40
 
-        /** Lecturas que se guardan: la primera, la que anunció y la última. */
-        private const val MAXIMO_LECTURAS = 3
+        /**
+         * Lecturas que se guardan: la primera y las últimas. Antes eran tres y
+         * se perdía la segunda: en una llamada con cuatro intentos quedaban 1,
+         * 3 y 4, y parecía que se había saltado una lectura.
+         */
+        private const val MAXIMO_LECTURAS = 8
 
         /**
          * Intentos que se esperan antes de anunciar aunque falte el nombre: con
@@ -383,11 +387,12 @@ class ServicioLlamadas : AccessibilityService() {
         if (tocaAnunciar && queDecir != null) {
             anunciado = true
             textoAnunciado = queDecir
+            marcarAnuncio()
             guardarDiagnostico(
                 almacen, ajustes, hora, elegida, intentos, queDecir,
                 nombre, numeroAgrupado, origen, textos
             )
-            Voz.iniciar(this)
+            Voz.iniciar(this, ajustes)
             Voz.hablar(
                 queDecir,
                 ajustes.repeticiones,
@@ -402,11 +407,12 @@ class ServicioLlamadas : AccessibilityService() {
             // completo, y el diagnóstico se queda con lo que de verdad se oyó.
             mejorado = true
             textoAnunciado = queDecir
+            marcarAnuncio()
             guardarDiagnostico(
                 almacen, ajustes, hora, elegida, intentos, queDecir,
                 nombre, numeroAgrupado, origen, textos
             )
-            Voz.iniciar(this)
+            Voz.iniciar(this, ajustes)
             Voz.hablar(
                 queDecir,
                 ajustes.repeticiones,
@@ -456,12 +462,17 @@ class ServicioLlamadas : AccessibilityService() {
         almacen.guardarLecturas(lecturas.joinToString("\n"))
     }
 
+    /** Marca en la lista la lectura con la que se anunció. */
+    private fun marcarAnuncio() {
+        val i = lecturas.size - 1
+        if (i < 0) return
+        val linea = lecturas[i]
+        if (!linea.contains(MARCA_ANUNCIADO)) lecturas[i] = linea + MARCA_ANUNCIADO
+    }
+
     /** Anota una lectura en la lista, quedándose con la primera y las últimas. */
     private fun anotarLectura(linea: String) {
-        lecturas.add(linea)
-        if (lecturas.size > MAXIMO_LECTURAS) {
-            lecturas.removeAt(1)
-        }
+        guardarLectura(lecturas, linea, MAXIMO_LECTURAS)
     }
 
     private fun horaDeAhora(): String =
