@@ -26,11 +26,16 @@ jobs:
       # varios archivos de golpe. Si no hay paquete, no hace nada.
       - name: Escribir el proyecto si viene empaquetado
         run: |
-          if [ -f proyecto-nuevo.tgz ]; then
+          # Se prefiere el paquete con numero de version mas alto, para que dos
+          # subidas seguidas no se pisen.
+          PAQUETE=$(ls proyecto-[0-9]*.tgz 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$PAQUETE" ] && [ -f proyecto-nuevo.tgz ]; then
             PAQUETE=proyecto-nuevo.tgz
-          elif [ -f proyecto.tgz ]; then
+          fi
+          if [ -z "$PAQUETE" ] && [ -f proyecto.tgz ]; then
             PAQUETE=proyecto.tgz
-          else
+          fi
+          if [ -z "$PAQUETE" ]; then
             echo "No hay paquete: el proyecto ya esta escrito."
             exit 0
           fi
