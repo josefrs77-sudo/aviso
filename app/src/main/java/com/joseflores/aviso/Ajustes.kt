@@ -28,6 +28,10 @@ data class Ajustes(
     val estadoLlamada: String = "",
     val ventanasAbiertas: String = "",
     val motivoDescarte: String = "",
+    // Las lecturas de la última llamada, con su hora y lo que se eligió en cada
+    // una, y los últimos cambios de estado de llamada.
+    val lecturas: String = "",
+    val transiciones: String = "",
     val servicioConectado: Long = 0L
 )
 
@@ -57,31 +61,34 @@ class AlmacenAjustes(context: Context) {
         estadoLlamada = preferencias.getString("estadoLlamada", "") ?: "",
         ventanasAbiertas = preferencias.getString("ventanasAbiertas", "") ?: "",
         motivoDescarte = preferencias.getString("motivoDescarte", "") ?: "",
+        lecturas = preferencias.getString("lecturas", "") ?: "",
+        transiciones = preferencias.getString("transiciones", "") ?: "",
         servicioConectado = preferencias.getLong("servicioConectado", 0L)
     )
 
-    fun guardar(a: Ajustes) {
-        preferencias.edit()
-            .putBoolean("activo", a.activo)
-            .putString("prefijo", a.prefijo)
-            .putInt("queLeer", a.queLeer)
-            .putInt("repeticiones", a.repeticiones)
-            .putString("diagnostico", a.diagnostico)
-            .putLong("diagnosticoHora", a.diagnosticoHora)
-            .putString("ultimoNombre", a.ultimoNombre)
-            .putString("ultimoNumero", a.ultimoNumero)
-            .putInt("ultimasRepeticiones", a.ultimasRepeticiones)
-            .putBoolean("textoCrudo", a.textoCrudo)
-            .putString("ventanaPaquete", a.ventanaPaquete)
-            .putString("ventanaClase", a.ventanaClase)
-            .putLong("ventanaHora", a.ventanaHora)
-            .putBoolean("ventanaEsCandidata", a.ventanaEsCandidata)
-            .putString("origenNombre", a.origenNombre)
-            .putString("estadoLlamada", a.estadoLlamada)
-            .putString("ventanasAbiertas", a.ventanasAbiertas)
-            .putString("motivoDescarte", a.motivoDescarte)
-            .putLong("servicioConectado", a.servicioConectado)
-            .apply()
+    /**
+     * Cada ajuste se guarda por separado, no el objeto entero: así un toque en
+     * la pantalla no pisa lo que el servicio escribió mientras tanto (el
+     * diagnóstico, por ejemplo).
+     */
+    fun guardarActivo(valor: Boolean) {
+        preferencias.edit().putBoolean("activo", valor).apply()
+    }
+
+    fun guardarPrefijo(valor: String) {
+        preferencias.edit().putString("prefijo", valor).apply()
+    }
+
+    fun guardarQueLeer(valor: Int) {
+        preferencias.edit().putInt("queLeer", valor).apply()
+    }
+
+    fun guardarVeces(valor: Int) {
+        preferencias.edit().putInt("repeticiones", valor).apply()
+    }
+
+    fun guardarTextoCrudo(valor: Boolean) {
+        preferencias.edit().putBoolean("textoCrudo", valor).apply()
     }
 
     /** Lo último que la app alcanzó a leer de la pantalla de la llamada. */
@@ -92,13 +99,12 @@ class AlmacenAjustes(context: Context) {
         origen: String = ""
     ) {
         preferencias.edit()
-            .putString("diagnostico", texto.take(400))
+            .putString("diagnostico", recortarDiagnostico(texto))
             .putLong("diagnosticoHora", System.currentTimeMillis())
             .putString("ultimoNombre", nombre ?: "")
             .putString("ultimoNumero", numero ?: "")
             .putString("origenNombre", origen)
             .putInt("ultimasRepeticiones", 0)
-            .putString("ventanasAbiertas", "")
             .putString("motivoDescarte", "")
             .apply()
     }
@@ -116,7 +122,7 @@ class AlmacenAjustes(context: Context) {
     /** Las ventanas que estaban abiertas cuando se buscó la de la llamada. */
     fun guardarVentanas(texto: String) {
         preferencias.edit()
-            .putString("ventanasAbiertas", texto.take(400))
+            .putString("ventanasAbiertas", texto.take(600))
             .apply()
     }
 
@@ -129,12 +135,31 @@ class AlmacenAjustes(context: Context) {
             .apply()
     }
 
-    /** El último estado de llamada que reportó el teléfono, con su hora. */
+    /**
+     * El estado de llamada que reportó el teléfono, con su hora. Se guardan los
+     * últimos tres cambios: el de ahora y los dos anteriores, para saber si la
+     * llamada sonó, se contestó o se perdió, y en qué orden.
+     */
     fun guardarEstadoLlamada(estado: String) {
         val hora = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
             .format(java.util.Date())
+        val ultima = preferencias.getString("estadoLlamada", "") ?: ""
+        // El teléfono repite el mismo estado varias veces; se guarda una sola.
+        if (ultima.endsWith(estado)) return
+        val antes = preferencias.getString("transiciones", "") ?: ""
+        val lineas = ArrayList(antes.split("\n").filter { it.isNotBlank() })
+        lineas.add("$hora $estado")
+        while (lineas.size > 3) lineas.removeAt(0)
         preferencias.edit()
             .putString("estadoLlamada", "$hora $estado")
+            .putString("transiciones", lineas.joinToString("\n"))
+            .apply()
+    }
+
+    /** Las lecturas de la última llamada, cada una con su hora. */
+    fun guardarLecturas(texto: String) {
+        preferencias.edit()
+            .putString("lecturas", recortarDiagnostico(texto, 600))
             .apply()
     }
 
@@ -161,6 +186,8 @@ class AlmacenAjustes(context: Context) {
             .putString("estadoLlamada", "")
             .putString("ventanasAbiertas", "")
             .putString("motivoDescarte", "")
+            .putString("lecturas", "")
+            .putString("transiciones", "")
             .apply()
     }
 

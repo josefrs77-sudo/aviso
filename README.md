@@ -13,9 +13,17 @@ funcione en el teléfono, y si no funciona el proyecto se detiene ahí.
 
 No pide el papel de identificador de llamadas ni permisos de registro de
 llamadas. El nombre del contacto lo busca en la agenda con el número que lee de
-la pantalla. Lee la pantalla de la llamada entrante con su propio servicio de
+la pantalla; si no hay permiso de contactos, usa el nombre que traiga la propia
+pantalla. Lee la pantalla de la llamada entrante con su propio servicio de
 accesibilidad: ahí ya están escritos el nombre del contacto y el número, y se
 leen como se lee cualquier otra pantalla.
+
+La pantalla se lee **varias veces mientras suena**, cada medio segundo, no una
+sola vez: el teléfono escribe el número y el nombre un momento después de que
+empieza el tono, y con una sola lectura a veces se lee la pantalla todavía
+vacía. Se anuncia en cuanto hay algo que decir, y si el nombre aparece después
+del primer anuncio, se vuelve a decir completo. Se deja de leer cuando ya se
+tienen número y nombre, cuando se contesta, o cuando termina el tono.
 
 Ventaja: no le quita el papel a la app de spam que ya esté puesta.
 
@@ -37,18 +45,23 @@ TalkBack quitó su opción de anunciar llamadas hace años.
   - **Permiso de teléfono**: lo pide. Sirve para saber cuándo suena el teléfono,
     no leer la pantalla cuando no hay llamada, y repetir el aviso hasta que
     termine el tono.
-  - **Permiso de contactos**: lo pide. Sirve para buscar en la agenda el nombre
-    del número que llama, porque la pantalla de la llamada del teléfono no lo
-    escribe. Sin este permiso se anuncia solo el número.
+  - **Permiso de contactos**: opcional. Sirve para buscar en la agenda el nombre
+    del número que llama cuando la pantalla de la llamada no lo trae escrito. La
+    app funciona sin este permiso: en ese caso el nombre sale de la pantalla si
+    está ahí (Samsung a veces lo escribe), y si no, se anuncia solo el número.
   - **Texto crudo en el diagnóstico**: si se guarda o no el texto tal cual se
     leyó de la pantalla. Se puede apagar.
   - **Borrar el diagnóstico**: borra lo guardado de la última llamada.
   - **Última llamada**: el nombre encontrado, el número, cuántas veces se
     repitió, y el texto leído si está encendido. Debajo va el estado del
-    servicio de accesibilidad, el último cambio de ventana que se vio (paquete,
-    clase y hora), todas las ventanas abiertas en ese momento y el motivo del
-    último descarte. Se refresca solo mientras la
-    pantalla está abierta.
+    servicio de accesibilidad, los últimos tres cambios de estado de llamada con
+    su hora, el último cambio de ventana que se vio (paquete, clase y hora), las
+    ventanas abiertas que había cuando se encontró la ventana de la llamada, las
+    últimas lecturas con su hora y lo que se encontró en cada una, y el motivo
+    del último descarte. Se refresca solo mientras la pantalla está abierta.
+    El texto guardado tiene un tope de 900 caracteres; si se pasa, termina en
+    `[cortado]` para que se sepa que falta lo de abajo y no parezca que la app no
+    vio nada.
 - **Acerca de**: versión y licencia.
 
 ## Privacidad
@@ -67,6 +80,9 @@ TalkBack quitó su opción de anunciar llamadas hace años.
   nunca su contenido, ni de la app que sea. Se borra con el resto del
   diagnóstico.
 - El texto crudo de la pantalla es opcional y se puede borrar desde la app.
+- Leer varias veces no guarda varias copias: del texto de la pantalla se guarda
+  la última lectura que sirvió, y de las demás solo la hora, la ventana y si
+  había número y nombre. Nada sale del teléfono.
 - Todo se queda en el teléfono: la app no tiene permiso de internet.
 - **Pendiente antes de compartirla con más gente:** el texto crudo viene
   encendido por defecto en esta versión, porque hace falta para probarla. Antes
@@ -91,6 +107,9 @@ Después hay que darle dos permisos, en este orden:
    elegir **Permitir ajustes restringidos**. Esto pasa con todas las apps
    instaladas desde un archivo y no desde una tienda.
 2. **Teléfono**: para saber cuándo empieza y cuándo termina el tono.
+3. **Contactos** (opcional): para buscar en la agenda el nombre del número que
+   llama. Sin él la app sigue funcionando: dice el nombre si la pantalla lo trae
+   y, si no, dice el número.
 
 ## Licencia
 

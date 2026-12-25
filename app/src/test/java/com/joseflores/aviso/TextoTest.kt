@@ -1,6 +1,7 @@
 package com.joseflores.aviso
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -244,5 +245,54 @@ class TextoTest {
             "Nombre: sin dato; falta el permiso de contactos.",
             lineaDeNombre(ORIGEN_SIN_DATO, null)
         )
+    }
+    @Test
+    fun elDiagnosticoCortoNoSeToca() {
+        val corto = "07:03:12  intento 2  com.samsung.android.incallui/android.widget.FrameLayout"
+        assertEquals(corto, recortarDiagnostico(corto))
+    }
+
+    @Test
+    fun elDiagnosticoLargoSeCortaAlTopeYAvisa() {
+        val largo = "x".repeat(2000)
+        val recortado = recortarDiagnostico(largo)
+        assertEquals(TOPE_DIAGNOSTICO, recortado.length)
+        assertTrue(recortado.endsWith("[cortado]"))
+    }
+
+    @Test
+    fun elTopeSePuedeBajarParaLasPruebas() {
+        val recortado = recortarDiagnostico("1234567890", 8)
+        assertEquals(8, recortado.length)
+        assertTrue(recortado.endsWith("[cortado]"))
+    }
+
+    @Test
+    fun laEtiquetaDeUnBotonNuncaEsNombre() {
+        // Lo que la 0.1.4 tomó como nombre y salió en voz alta.
+        assertTrue(esEtiquetaDeBoton("Más opciones, Pulse dos veces para abrir."))
+        assertTrue(esEtiquetaDeBoton("Deslice hacia la derecha con dos dedos para responder"))
+        assertTrue(esEtiquetaDeBoton("Contestar"))
+        assertTrue(esEtiquetaDeBoton("Recordarme"))
+        assertFalse(esEtiquetaDeBoton("Juan Pérez"))
+        assertFalse(esEtiquetaDeBoton("Mamá"))
+    }
+
+    @Test
+    fun elNombreDeLaPantallaSeLimpiaSinPermisoDeContactos() {
+        // Como lo escribe la pantalla de Samsung, con separadores.
+        assertEquals("Poncho", limpiarNombre("· Poncho · Móvil"))
+        assertEquals("Poncho", limpiarNombre("Poncho · Móvil"))
+        assertEquals("Poncho", limpiarNombre("  Poncho  "))
+        assertEquals("", limpiarNombre("· ·"))
+    }
+
+    @Test
+    fun unNombreDeVerdadNoPierdePalabras() {
+        assertEquals("Juan Pérez", limpiarNombre("Juan Pérez"))
+        assertEquals("Mamá", limpiarNombre("Mamá"))
+        assertEquals("Casa", limpiarNombre("Casa"))
+        // Solo se quita la etiqueta del tipo cuando viene con separador.
+        assertEquals("Rosa Trabajo", limpiarNombre("Rosa Trabajo"))
     }
 }

@@ -35,15 +35,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -53,7 +57,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val VERSION = "0.1.7"
+const val VERSION = "0.1.8"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {
@@ -150,7 +154,7 @@ fun Inicio(
     )
     Spacer(Modifier.height(16.dp))
 
-    Fila("Activo: ${if (ajustes.activo) "Sí" else "No"}") {
+    FilaConValor("Activo", if (ajustes.activo) "Sí" else "No") {
         val nuevo = !ajustes.activo
         if (nuevo) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -164,8 +168,9 @@ fun Inicio(
             contexto.stopService(Intent(contexto, ServicioVoz::class.java))
             Voz.detener()
         }
-        almacen.guardar(ajustes.copy(activo = nuevo))
+        almacen.guardarActivo(nuevo)
         estado.value = almacen.leer()
+        if (nuevo) "Sí" else "No"
     }
 
     if (ajustes.activo && !accesibilidadActiva(contexto)) {
@@ -192,8 +197,9 @@ fun Inicio(
     if (ajustes.activo && !tienePermisoDeContactos(contexto)) {
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Falta el permiso de contactos: sin él la app no puede decir el nombre, " +
-                "solo el número. Está en Llamadas.",
+            text = "Permiso de contactos sin dar. No hace falta: el nombre sale si la " +
+                "pantalla de la llamada lo trae escrito, y si no, se dice el número. Se puede " +
+                "dar después, en Llamadas.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary
         )
@@ -223,7 +229,7 @@ fun PantallaLlamadas(
     OutlinedTextField(
         value = ajustes.prefijo,
         onValueChange = { nuevo ->
-            almacen.guardar(ajustes.copy(prefijo = nuevo))
+            almacen.guardarPrefijo(nuevo)
             estado.value = almacen.leer()
         },
         label = { Text("Texto antes del nombre") },
@@ -238,14 +244,18 @@ fun PantallaLlamadas(
     )
     Spacer(Modifier.height(8.dp))
 
-    Fila("Qué leer: ${etiquetaQueLeer(ajustes.queLeer)}") {
-        almacen.guardar(ajustes.copy(queLeer = siguienteQueLeer(ajustes.queLeer)))
+    FilaConValor("Qué leer", etiquetaQueLeer(ajustes.queLeer)) {
+        val nuevo = siguienteQueLeer(ajustes.queLeer)
+        almacen.guardarQueLeer(nuevo)
         estado.value = almacen.leer()
+        etiquetaQueLeer(nuevo)
     }
 
-    Fila("Repeticiones: ${etiquetaRepeticiones(ajustes.repeticiones)}") {
-        almacen.guardar(ajustes.copy(repeticiones = siguienteRepeticiones(ajustes.repeticiones)))
+    FilaConValor("Repeticiones", etiquetaRepeticiones(ajustes.repeticiones)) {
+        val nuevo = siguienteRepeticiones(ajustes.repeticiones)
+        almacen.guardarVeces(nuevo)
         estado.value = almacen.leer()
+        etiquetaRepeticiones(nuevo)
     }
 
     Fila("Probar la voz") {
@@ -255,8 +265,12 @@ fun PantallaLlamadas(
         Voz.hablar(ejemplo, 1, false, { false })
     }
 
-    Fila("Permiso de accesibilidad: ${if (accesibilidadActiva(contexto)) "Activado" else "Desactivado"}") {
+    FilaConValor(
+        "Permiso de accesibilidad",
+        if (accesibilidadActiva(contexto)) "Activado" else "Desactivado"
+    ) {
         contexto.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        ""
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -279,7 +293,7 @@ fun PantallaLlamadas(
         ActivityResultContracts.RequestPermission()
     ) { concedido -> telefonoConcedido = concedido }
 
-    Fila("Permiso de teléfono: ${if (telefonoConcedido) "Concedido" else "Negado"}") {
+    FilaConValor("Permiso de teléfono", if (telefonoConcedido) "Concedido" else "Negado") {
         if (telefonoConcedido) {
             contexto.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(
@@ -289,6 +303,7 @@ fun PantallaLlamadas(
         } else {
             lanzadorTelefono.launch(Manifest.permission.READ_PHONE_STATE)
         }
+        ""
     }
     Text(
         text = "Sirve para saber cuándo suena el teléfono: así la app no lee la pantalla " +
@@ -302,7 +317,7 @@ fun PantallaLlamadas(
         ActivityResultContracts.RequestPermission()
     ) { concedido -> contactosConcedidos = concedido }
 
-    Fila("Permiso de contactos: ${if (contactosConcedidos) "Concedido" else "Negado"}") {
+    FilaConValor("Permiso de contactos", if (contactosConcedidos) "Concedido" else "Negado") {
         if (contactosConcedidos) {
             contexto.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(
@@ -312,6 +327,7 @@ fun PantallaLlamadas(
         } else {
             lanzadorContactos.launch(Manifest.permission.READ_CONTACTS)
         }
+        ""
     }
     Text(
         text = "Sirve para buscar en la agenda el nombre del número que llama: la pantalla " +
@@ -320,9 +336,11 @@ fun PantallaLlamadas(
     )
     Spacer(Modifier.height(8.dp))
 
-    Fila("Texto crudo en el diagnóstico: ${if (ajustes.textoCrudo) "Sí" else "No"}") {
-        almacen.guardar(ajustes.copy(textoCrudo = !ajustes.textoCrudo))
+    FilaConValor("Texto crudo en el diagnóstico", if (ajustes.textoCrudo) "Sí" else "No") {
+        val nuevo = !ajustes.textoCrudo
+        almacen.guardarTextoCrudo(nuevo)
         estado.value = almacen.leer()
+        if (nuevo) "Sí" else "No"
     }
     Text(
         text = "El texto crudo es lo que la app leyó de la pantalla, tal cual. Solo se " +
@@ -391,7 +409,9 @@ fun textoDiagnostico(a: Ajustes): String {
     }
 
     partes.add(lineaDeServicio(horaDe(a.servicioConectado)))
-    if (a.estadoLlamada.isNotBlank()) {
+    if (a.transiciones.isNotBlank()) {
+        partes.add("Estado de llamada: " + a.transiciones.split("\n").joinToString("; ") + ".")
+    } else if (a.estadoLlamada.isNotBlank()) {
         partes.add("Estado de llamada según el teléfono: ${a.estadoLlamada}.")
     }
     partes.add(
@@ -399,6 +419,9 @@ fun textoDiagnostico(a: Ajustes): String {
     )
     if (a.ventanasAbiertas.isNotBlank()) {
         partes.add(lineaDeVentanasAbiertas(a.ventanasAbiertas))
+    }
+    if (a.lecturas.isNotBlank()) {
+        partes.add("Lecturas de la ventana: " + a.lecturas.split("\n").joinToString(" | ") + ".")
     }
     if (a.motivoDescarte.isNotBlank()) {
         partes.add("Último descarte: ${a.motivoDescarte}.")
@@ -437,8 +460,9 @@ fun PantallaAcerca() {
     Text("Licencia Apache 2.0", style = MaterialTheme.typography.bodyMedium)
 }
 
+/** Un renglón que se toca y no muestra ningún valor. */
 @Composable
-fun Fila(texto: String, alTocar: () -> Unit) {
+fun Fila(etiqueta: String, alTocar: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -446,10 +470,63 @@ fun Fila(texto: String, alTocar: () -> Unit) {
             .padding(horizontal = 4.dp, vertical = 16.dp)
     ) {
         Text(
-            text = texto,
+            text = etiqueta,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onBackground
         )
+    }
+}
+
+/**
+ * Un renglón que se toca para cambiar un valor.
+ *
+ * La etiqueta y el valor van separados a propósito:
+ *
+ * - El valor se expone como estado (`stateDescription`), que es lo que el marco
+ *   lee como "en qué estado está esto".
+ * - El texto se vuelve a crear cuando cambia el valor (`key`), para que ningún
+ *   lector se quede con el nodo viejo. Eso es lo que pasaba antes, y pasaba
+ *   igual con Jieshuo y con TalkBack.
+ * - Y al tocar se anuncia el valor nuevo con `announceForAccessibility`, una
+ *   sola vez. Si el nodo se refresca bien, el anuncio sobra pero no estorba; si
+ *   el lector se quedara con el nodo viejo, de todos modos se entera. Es la red
+ *   de seguridad que no depende del refresco.
+ *
+ * `alTocar` devuelve el valor nuevo ya escrito, para anunciar ese y no el viejo.
+ */
+@Composable
+fun FilaConValor(etiqueta: String, valor: String, alTocar: () -> String) {
+    val vista = LocalView.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button) {
+                val nuevo = alTocar()
+                if (nuevo.isNotEmpty()) {
+                    vista.announceForAccessibility("$etiqueta: $nuevo")
+                }
+            }
+            .semantics { stateDescription = valor }
+            .padding(horizontal = 4.dp, vertical = 16.dp)
+    ) {
+        Text(
+            text = etiqueta,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        // El valor se recrea cuando cambia, para que el nodo que lo muestra no
+        // sea el mismo de antes. Se recrea solo el texto, no el renglón: si se
+        // recreara el renglón entero, el foco del lector podría saltar a otro
+        // lado en cada cambio, y eso sería peor que el problema.
+        key(valor) {
+            Text(
+                text = valor,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+                // Se ve, pero no se lee dos veces: el valor ya va como estado.
+                modifier = Modifier.clearAndSetSemantics { }
+            )
+        }
     }
 }
 

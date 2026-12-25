@@ -4,6 +4,8 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
@@ -32,13 +34,48 @@ object EstadoLlamada {
  * parece una llamada, se buscan TODAS las ventanas abiertas y se lee la que sea
  * del paquete de llamada. Del resto solo se anotan el paquete y la clase, para
  * el diagnóstico; nunca su contenido.
+ *
+ * La ventana se lee VARIAS VECES mientras suena, no una sola: Samsung escribe
+ * el número y el nombre un momento después de que empieza el tono, así que la
+ * primera lectura suele llegar vacía. Se anuncia en cuanto hay algo que decir y
+ * se sigue leyendo hasta tener número y nombre, hasta que se contesta, o hasta
+ * que termina el tono.
  */
 class ServicioLlamadas : AccessibilityService() {
 
     private var telefono: TelephonyManager? = null
     private var oyente: PhoneStateListener? = null
     private var escuchaNueva: TelephonyCallback? = null
-    private var anunciada = false
+
+    private val manejador = Handler(Looper.getMainLooper())
+
+    /** Hay una lectura en curso de una llamada entrante. */
+    private var leyendo = false
+
+    /**
+     * Esta llamada ya se leyó. Sirve para no volver a empezar con cada evento
+     * del sistema que llega mientras sigue sonando, que haría repetir el aviso
+     * una y otra vez. Se limpia cuando la llamada termina.
+     */
+    private var llamadaAtendida = false
+
+    /** Cuántas veces se ha leído la ventana en esta llamada. */
+    private var intentos = 0
+
+    /** Si ya se anunció algo en esta llamada. */
+    private var anunciado = false
+
+    /** Si ya se volvió a anunciar con el nombre que llegó tarde. */
+    private var mejorado = false
+
+    /** Lo último que se dijo, para no repetirlo idéntico. */
+    private var textoAnunciado = ""
+
+    /** Si las ventanas de esta llamada ya se guardaron para el diagnóstico. */
+    private var ventanasGuardadas = false
+
+    /** Las lecturas de esta llamada, con su hora y lo que se eligió en cada una. */
+    private val lecturas = ArrayList<String>()
 
     /** La última ventana anotada, para no escribir en cada evento repetido. */
     private var ventanaAnotada = ""
@@ -53,6 +90,25 @@ class ServicioLlamadas : AccessibilityService() {
 
     /** Un texto de la pantalla, y si viene de un control y no de un dato. */
     private data class Texto(val valor: String, val esControl: Boolean)
+
+    private val siguienteIntento = Runnable { intentoDeLectura() }
+
+    companion object {
+        /** Cada cuánto se vuelve a leer la ventana mientras suena. */
+        private const val ESPERA_ENTRE_INTENTOS_MS = 500L
+
+        /** Tope de lecturas por llamada: unos veinte segundos. */
+        private const val MAXIMO_INTENTOS = 40
+
+        /** Lecturas que se guardan: la primera, la que anunció y la última. */
+        private const val MAXIMO_LECTURAS = 3
+
+        /**
+         * Intentos que se esperan antes de anunciar aunque falte el nombre: con
+         * tres ya pasó un segundo y medio, y el tono no espera.
+         */
+        private const val INTENTOS_ANTES_DE_ANUNCIAR = 3
+    }
 
     @Suppress("DEPRECATION")
     override fun onServiceConnected() {
@@ -98,20 +154,37 @@ class ServicioLlamadas : AccessibilityService() {
 
     /** Lo que se hace cada vez que el teléfono cambia de estado de llamada. */
     private fun alCambiarEstado(estado: Int) {
+        val anterior = EstadoLlamada.estado
         EstadoLlamada.estado = estado
+        // Llamada nueva: se vuelve a permitir una lectura.
+        if (estado == TelephonyManager.CALL_STATE_RINGING &&
+            anterior != TelephonyManager.CALL_STATE_RINGING
+        ) {
+            llamadaAtendida = false
+        }
         val nombre = when (estado) {
             TelephonyManager.CALL_STATE_RINGING -> "sonando"
             TelephonyManager.CALL_STATE_OFFHOOK -> "en llamada"
             else -> "en reposo"
         }
         AlmacenAjustes(this).guardarEstadoLlamada(nombre)
-        if (estado != TelephonyManager.CALL_STATE_RINGING) {
-            anunciada = false
-            Voz.detener()
+
+        when (estado) {
+            TelephonyManager.CALL_STATE_RINGING -> empezarLectura()
+            TelephonyManager.CALL_STATE_OFFHOOK -> {
+                terminarLectura("la llamada se contestó")
+                Voz.detener()
+            }
+            else -> {
+                terminarLectura("terminó el tono")
+                llamadaAtendida = false
+                Voz.detener()
+            }
         }
     }
 
     override fun onDestroy() {
+        terminarLectura("el servicio se apagó")
         @Suppress("DEPRECATION")
         runCatching {
             oyente?.let { telefono?.listen(it, PhoneStateListener.LISTEN_NONE) }
@@ -145,47 +218,119 @@ class ServicioLlamadas : AccessibilityService() {
             almacen.guardarVentana(paquete, clase, esCandidataDeLlamada(paquete, clase))
         }
 
-        if (anunciada) return
+        if (leyendo) return
 
         val tenemosEstado = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
             PackageManager.PERMISSION_GRANTED
         val sonando = tenemosEstado && EstadoLlamada.estado == TelephonyManager.CALL_STATE_RINGING
 
-        // Se sigue adelante si el evento viene de algo que parece de llamada, o
+        // Se empieza a leer si el evento viene de algo que parece de llamada, o
         // si viene del sistema mientras el teléfono suena: en Samsung la llamada
         // puede anunciarse desde el sistema y no desde el marcador.
         val deLlamada = esCandidataDeLlamada(paquete, clase)
         val deSistema = paquete.contains("systemui") || paquete == "android"
-        if (!deLlamada && !(deSistema && sonando)) return
+        if (sonando && (deLlamada || deSistema)) {
+            empezarLectura()
+        } else if (!tenemosEstado && deLlamada && parecePantallaDeLlamadaEnCurso(clase)) {
+            // Sin el permiso de teléfono no hay aviso de que suena; se intenta
+            // con la ventana que de verdad es la de la llamada en curso.
+            empezarLectura()
+        }
+    }
 
-        // Todas las ventanas abiertas, con su paquete y su clase, para el
-        // diagnóstico. De ninguna se lee el contenido.
-        val abiertas = ventanasAbiertas()
-        almacen.guardarVentanas(describirVentanas(abiertas.map { it.vista() }))
+    /** Arranca la lectura repetida de la llamada que está sonando. */
+    private fun empezarLectura() {
+        if (leyendo || llamadaAtendida) return
+        val ajustes = AlmacenAjustes(this).leer()
+        if (!ajustes.activo) return
+        leyendo = true
+        intentos = 0
+        anunciado = false
+        mejorado = false
+        textoAnunciado = ""
+        ventanasGuardadas = false
+        lecturas.clear()
+        // Las ventanas de la llamada anterior no sirven para esta.
+        AlmacenAjustes(this).guardarVentanas("")
+        manejador.removeCallbacks(siguienteIntento)
+        manejador.post(siguienteIntento)
+    }
 
-        // La llamada se busca entre todas las ventanas, no solo en la activa.
-        val elegida = elegirVentana(abiertas, paquete)
-        if (elegida == null) {
-            almacen.guardarMotivo(MOTIVO_SIN_VENTANA_DE_LLAMADA)
+    /** Cierra la lectura en curso y deja anotado por qué se cerró. */
+    private fun terminarLectura(motivo: String) {
+        if (!leyendo) return
+        leyendo = false
+        llamadaAtendida = true
+        manejador.removeCallbacks(siguienteIntento)
+        val almacen = AlmacenAjustes(this)
+        if (!anunciado && intentos > 0) {
+            almacen.guardarMotivo("$motivo; intentos: $intentos")
+        }
+        almacen.guardarLecturas(lecturas.joinToString("\n"))
+    }
+
+    private fun programarSiguienteIntento() {
+        if (!leyendo) return
+        if (intentos >= MAXIMO_INTENTOS) {
+            terminarLectura("se acabaron los intentos")
+            return
+        }
+        manejador.removeCallbacks(siguienteIntento)
+        manejador.postDelayed(siguienteIntento, ESPERA_ENTRE_INTENTOS_MS)
+    }
+
+    /**
+     * Una lectura de la ventana de la llamada. Se repite cada medio segundo
+     * mientras suena, porque Samsung escribe el número y el nombre un momento
+     * después de que empieza el tono.
+     */
+    private fun intentoDeLectura() {
+        if (!leyendo) return
+
+        val almacen = AlmacenAjustes(this)
+        val ajustes = almacen.leer()
+        if (!ajustes.activo) {
+            terminarLectura("la app está apagada")
             return
         }
 
-        // Y solo se lee mientras el teléfono dice que está sonando. Sin el
-        // permiso de teléfono no se puede saber, así que en ese caso solo se
-        // acepta una ventana que de verdad sea la de la llamada en curso.
-        if (tenemosEstado) {
-            if (!sonando) {
-                almacen.guardarMotivo(conVentana(MOTIVO_NO_SUENA, elegida))
-                return
+        val tenemosEstado = checkSelfPermission(Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        if (tenemosEstado && EstadoLlamada.estado != TelephonyManager.CALL_STATE_RINGING) {
+            terminarLectura("dejó de sonar")
+            return
+        }
+
+        intentos++
+        val hora = horaDeAhora()
+
+        // Todas las ventanas abiertas, con su paquete y su clase. De ninguna se
+        // lee el contenido.
+        val abiertas = ventanasAbiertas()
+
+        // La llamada se busca entre todas las ventanas, no solo en la activa.
+        val elegida = elegirVentana(abiertas)
+        if (elegida == null) {
+            anotarLectura("$hora · intento $intentos · sin ventana de llamada")
+            // Las ventanas se guardan solo si todavía no hay ninguna anotada de
+            // esta llamada: así no pisa lo que sí se vio cuando la llamada estaba
+            // en pantalla.
+            if (!ventanasGuardadas) {
+                almacen.guardarVentanas(describirVentanas(abiertas.map { it.vista() }))
+                ventanasGuardadas = true
             }
-        } else if (!parecePantallaDeLlamadaEnCurso(elegida.clase)) {
-            almacen.guardarMotivo(conVentana(MOTIVO_SIN_PERMISO_TELEFONO, elegida))
+            programarSiguienteIntento()
             return
         }
 
         val textos = textosDeLaVentana(elegida.raiz)
         if (textos.isEmpty()) {
-            almacen.guardarMotivo(conVentana(MOTIVO_SIN_TEXTO, elegida))
+            anotarLectura("$hora · intento $intentos · ventana ${elegida.clase} sin texto")
+            if (!ventanasGuardadas) {
+                almacen.guardarVentanas(describirVentanas(abiertas.map { it.vista() }))
+                ventanasGuardadas = true
+            }
+            programarSiguienteIntento()
             return
         }
 
@@ -194,14 +339,16 @@ class ServicioLlamadas : AccessibilityService() {
         val numero = textos.firstOrNull { pareceNumero(it.valor) }?.valor
 
         // El nombre de la pantalla, solo si no es un botón ni una instrucción.
+        // Se limpia antes de compararlo: Samsung lo escribe con separadores y a
+        // veces con el tipo de teléfono pegado.
         val nombreEnPantalla = textos.firstOrNull {
             !it.esControl && it.valor != numero && !pareceNumero(it.valor) &&
-                !esEtiquetaDeBoton(it.valor) && it.valor.length in 2..60
-        }?.valor
+                !esEtiquetaDeBoton(it.valor) && limpiarNombre(it.valor).length in 2..60
+        }?.let { limpiarNombre(it.valor) }
 
-        // La pantalla de Samsung no escribe el nombre del contacto: se busca en
-        // la agenda con el número. Si el número no está, se anuncia solo el
-        // número, nunca el texto de un botón.
+        // La pantalla de Samsung no siempre escribe el nombre del contacto: se
+        // busca en la agenda con el número. Si el número no está, se anuncia
+        // solo el número, nunca el texto de un botón.
         val nombreDeAgenda = numero?.let { nombreEnAgenda(this, it) }
         val nombre = nombreDeAgenda ?: nombreEnPantalla
         val origen = when {
@@ -212,17 +359,90 @@ class ServicioLlamadas : AccessibilityService() {
         }
 
         val numeroAgrupado = numero?.let { agruparNumero(it) }
-
         val queDecir = armarAnuncio(ajustes.queLeer, ajustes.prefijo, nombre, numeroAgrupado)
-        anunciada = true
 
-        val hora = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        val cabecera = "$hora  ${elegida.paquete}/${elegida.clase}"
-        val resumen = if (queDecir == null) {
-            "No se encontró ni nombre ni número."
-        } else {
-            queDecir
+        val quiereNombre = ajustes.queLeer != LEER_NUMERO
+        val completo = numero != null &&
+            (!quiereNombre || nombre != null || !tienePermisoDeContactos(this))
+
+        anotarLectura(
+            "$hora · intento $intentos · ventana ${elegida.clase} · " +
+                "número ${if (numero == null) "no" else "sí"} · " +
+                "nombre ${if (nombre == null) "no" else "sí"}"
+        )
+
+        // Las ventanas de ESTA lectura son las que se guardan, porque son las de
+        // la ventana de la llamada que sí se encontró.
+        almacen.guardarVentanas(describirVentanas(abiertas.map { it.vista() }))
+        ventanasGuardadas = true
+
+        val hayAlgo = queDecir != null
+        val tocaAnunciar = hayAlgo && !anunciado &&
+            (completo || intentos >= INTENTOS_ANTES_DE_ANUNCIAR)
+
+        if (tocaAnunciar && queDecir != null) {
+            anunciado = true
+            textoAnunciado = queDecir
+            guardarDiagnostico(
+                almacen, ajustes, hora, elegida, intentos, queDecir,
+                nombre, numeroAgrupado, origen, textos
+            )
+            Voz.iniciar(this)
+            Voz.hablar(
+                queDecir,
+                ajustes.repeticiones,
+                ajustes.repeticiones == REPETIR_HASTA_EL_TONO,
+                { EstadoLlamada.estado == TelephonyManager.CALL_STATE_RINGING },
+                { cuantas -> almacen.guardarRepeticiones(cuantas) }
+            )
+        } else if (anunciado && !mejorado && hayAlgo && queDecir != null &&
+            queDecir != textoAnunciado && numero != null && nombre != null
+        ) {
+            // El nombre llegó después del primer anuncio: se dice otra vez, ya
+            // completo, y el diagnóstico se queda con lo que de verdad se oyó.
+            mejorado = true
+            textoAnunciado = queDecir
+            guardarDiagnostico(
+                almacen, ajustes, hora, elegida, intentos, queDecir,
+                nombre, numeroAgrupado, origen, textos
+            )
+            Voz.iniciar(this)
+            Voz.hablar(
+                queDecir,
+                ajustes.repeticiones,
+                ajustes.repeticiones == REPETIR_HASTA_EL_TONO,
+                { EstadoLlamada.estado == TelephonyManager.CALL_STATE_RINGING },
+                { cuantas -> almacen.guardarRepeticiones(cuantas) }
+            )
+        } else if (!anunciado && !hayAlgo && intentos >= MAXIMO_INTENTOS) {
+            // Se leyó la ventana muchas veces y nunca hubo ni nombre ni número.
+            guardarDiagnostico(
+                almacen, ajustes, hora, elegida, intentos,
+                "No se encontró ni nombre ni número.", nombre, numeroAgrupado, origen, textos
+            )
         }
+
+        if (completo) {
+            terminarLectura("se leyó completo")
+            return
+        }
+        programarSiguienteIntento()
+    }
+
+    /** Guarda el diagnóstico de esta llamada, con la lectura que lo produjo. */
+    private fun guardarDiagnostico(
+        almacen: AlmacenAjustes,
+        ajustes: Ajustes,
+        hora: String,
+        ventana: Ventana,
+        numeroDeIntento: Int,
+        resumen: String,
+        nombre: String?,
+        numero: String?,
+        origen: String,
+        textos: List<Texto>
+    ) {
+        val cabecera = "$hora  intento $numeroDeIntento  ${ventana.paquete}/${ventana.clase}"
         val crudo = if (ajustes.textoCrudo) {
             "\nTexto en pantalla: " + textos.take(14).joinToString(" · ") {
                 if (it.esControl) "(botón) ${it.valor}" else it.valor
@@ -230,19 +450,22 @@ class ServicioLlamadas : AccessibilityService() {
         } else {
             ""
         }
-        almacen.guardarDiagnostico("$cabecera\n$resumen$crudo", nombre, numeroAgrupado, origen)
-
-        if (queDecir == null) return
-
-        Voz.iniciar(this)
-        Voz.hablar(
-            queDecir,
-            ajustes.repeticiones,
-            ajustes.repeticiones == REPETIR_HASTA_EL_TONO,
-            { EstadoLlamada.estado == TelephonyManager.CALL_STATE_RINGING },
-            { cuantas -> almacen.guardarRepeticiones(cuantas) }
-        )
+        // Las lecturas van aparte, en su propio campo: así el texto de la
+        // pantalla no se come el espacio del tope del diagnóstico.
+        almacen.guardarDiagnostico("$cabecera\n$resumen$crudo", nombre, numero, origen)
+        almacen.guardarLecturas(lecturas.joinToString("\n"))
     }
+
+    /** Anota una lectura en la lista, quedándose con la primera y las últimas. */
+    private fun anotarLectura(linea: String) {
+        lecturas.add(linea)
+        if (lecturas.size > MAXIMO_LECTURAS) {
+            lecturas.removeAt(1)
+        }
+    }
+
+    private fun horaDeAhora(): String =
+        SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
 
     /** Todas las ventanas abiertas de otras apps, con su raíz. */
     private fun ventanasAbiertas(): List<Ventana> {
@@ -262,8 +485,8 @@ class ServicioLlamadas : AccessibilityService() {
     }
 
     /** La ventana de la llamada, elegida entre todas las abiertas. */
-    private fun elegirVentana(abiertas: List<Ventana>, paqueteEvento: String): Ventana? {
-        val elegida = elegirVentanaDeLlamada(abiertas.map { it.vista() }, paqueteEvento)
+    private fun elegirVentana(abiertas: List<Ventana>): Ventana? {
+        val elegida = elegirVentanaDeLlamada(abiertas.map { it.vista() }, "")
             ?: return null
         return abiertas.firstOrNull {
             it.paquete == elegida.paquete && it.clase == elegida.clase
@@ -271,10 +494,6 @@ class ServicioLlamadas : AccessibilityService() {
     }
 
     private fun Ventana.vista(): VentanaVista = VentanaVista(paquete, clase, titulo)
-
-    /** El motivo del descarte, diciendo cuál ventana se usó. */
-    private fun conVentana(motivo: String, ventana: Ventana): String =
-        "$motivo; ventana usada: ${ventana.paquete}/${ventana.clase}"
 
     /** Junta los textos de la ventana de la llamada, marcando los de controles. */
     private fun textosDeLaVentana(ventana: AccessibilityNodeInfo): List<Texto> {

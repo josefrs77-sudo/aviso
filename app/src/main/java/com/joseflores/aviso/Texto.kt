@@ -112,6 +112,37 @@ fun esEtiquetaDeBoton(texto: String): Boolean {
     return TROZOS_DE_CONTROL.any { limpio.contains(it) }
 }
 
+/** Etiquetas del tipo de teléfono que la pantalla pone junto al nombre. */
+private val TIPOS_DE_TELEFONO = setOf(
+    "movil", "movil 1", "movil 2", "casa", "trabajo", "telefono", "principal",
+    "personal", "celular", "oficina"
+)
+
+/**
+ * Limpia el nombre que se leyó de la pantalla: quita los separadores que usa
+ * Samsung ("· Poncho · Móvil"), junta los espacios y le quita la etiqueta del
+ * tipo de teléfono cuando viene pegada al nombre. Sin esto, con el permiso de
+ * contactos negado, la voz diría "Poncho Móvil" en vez de "Poncho".
+ */
+fun limpiarNombre(texto: String): String {
+    // La etiqueta del tipo de teléfono solo se quita cuando viene pegada con un
+    // separador, que es como la escribe la pantalla. Así un contacto que de
+    // verdad se apellide Trabajo no pierde el apellido.
+    val conSeparador = texto.any { it == '·' || it == '•' || it == '|' }
+    val limpio = texto
+        .replace(Regex("[·•|]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .trim(',', '.', '-', ':', ';')
+        .trim()
+    if (limpio.isEmpty()) return ""
+    val partes = limpio.split(" ").toMutableList()
+    while (conSeparador && partes.size > 1 && normalizar(partes.last()) in TIPOS_DE_TELEFONO) {
+        partes.removeAt(partes.size - 1)
+    }
+    return partes.joinToString(" ").trim()
+}
+
 /** Arma lo que se va a decir, según lo que el usuario eligió leer. */
 fun armarAnuncio(queLeer: Int, prefijo: String, nombre: String?, numero: String?): String? {
     val nombreLimpio = nombre?.trim()?.takeIf { it.isNotEmpty() && it != numero }
@@ -217,6 +248,26 @@ fun describirVentanas(ventanas: List<VentanaVista>, maximo: Int = 350): String {
         if (v.titulo.isBlank()) nombre else "$nombre (título: ${v.titulo})"
     }
     return if (texto.length <= maximo) texto else texto.take(maximo - 1) + "…"
+}
+
+/**
+ * Tope del diagnóstico. Con 400 caracteres el volcado de una llamada quedaba
+ * cortado justo donde iba el número, y no se podía saber si la app no lo leyó o
+ * si se perdió al recortar. Con 900 cabe la cabecera, el resumen, la lista de
+ * textos de la pantalla y las lecturas.
+ */
+const val TOPE_DIAGNOSTICO = 900
+
+/**
+ * Recorta el diagnóstico al tope y lo dice al final, para que quien lo lea sepa
+ * que falta lo de abajo y no crea que la app no vio nada.
+ */
+fun recortarDiagnostico(texto: String, maximo: Int = TOPE_DIAGNOSTICO): String {
+    if (maximo <= 0) return ""
+    if (texto.length <= maximo) return texto
+    val marca = "\n[cortado]"
+    if (marca.length >= maximo) return texto.take(maximo)
+    return texto.take(maximo - marca.length) + marca
 }
 
 /** La línea del diagnóstico con las ventanas que se vieron en ese momento. */
