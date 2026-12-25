@@ -27,7 +27,8 @@ object Motor {
     fun nombreDelMotor(contexto: Context, motor: String, al: (String) -> Unit) {
         abrir(contexto, motor) { instancia ->
             val paquete = instancia?.let { paqueteQueResponde(it) } ?: motor
-            al(nombreBonito(contexto, paquete))
+            val nombre = instancia?.let { nombreBonito(it, paquete) } ?: paquete
+            al(nombre.ifBlank { "el del teléfono" })
         }
     }
 
@@ -101,10 +102,13 @@ object Motor {
         metodo.invoke(instancia) as? String
     }.getOrNull()
 
-    /** El nombre que el teléfono le da al motor, o su paquete si no lo tiene. */
-    private fun nombreBonito(contexto: Context, paquete: String): String {
+    /**
+     * El nombre que el teléfono le da al motor, o su paquete si no lo tiene.
+     * La lista de motores se pide a una instancia (así es la API), no a la clase.
+     */
+    private fun nombreBonito(instancia: TextToSpeech, paquete: String): String {
         if (paquete.isBlank()) return "el del teléfono"
-        val motores = runCatching { TextToSpeech.getEngines(contexto) }.getOrNull().orEmpty()
+        val motores = runCatching { instancia.engines }.getOrNull().orEmpty()
         val encontrado = motores.firstOrNull { it.name == paquete }
         return encontrado?.label?.takeIf { it.isNotBlank() } ?: paquete
     }
