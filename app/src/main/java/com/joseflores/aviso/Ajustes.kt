@@ -24,6 +24,8 @@ data class Ajustes(
     val ventanaClase: String = "",
     val ventanaHora: Long = 0L,
     val ventanaEsCandidata: Boolean = false,
+    val origenNombre: String = "",
+    val estadoLlamada: String = "",
     val ventanasAbiertas: String = "",
     val motivoDescarte: String = "",
     val servicioConectado: Long = 0L
@@ -51,6 +53,8 @@ class AlmacenAjustes(context: Context) {
         ventanaClase = preferencias.getString("ventanaClase", "") ?: "",
         ventanaHora = preferencias.getLong("ventanaHora", 0L),
         ventanaEsCandidata = preferencias.getBoolean("ventanaEsCandidata", false),
+        origenNombre = preferencias.getString("origenNombre", "") ?: "",
+        estadoLlamada = preferencias.getString("estadoLlamada", "") ?: "",
         ventanasAbiertas = preferencias.getString("ventanasAbiertas", "") ?: "",
         motivoDescarte = preferencias.getString("motivoDescarte", "") ?: "",
         servicioConectado = preferencias.getLong("servicioConectado", 0L)
@@ -72,6 +76,8 @@ class AlmacenAjustes(context: Context) {
             .putString("ventanaClase", a.ventanaClase)
             .putLong("ventanaHora", a.ventanaHora)
             .putBoolean("ventanaEsCandidata", a.ventanaEsCandidata)
+            .putString("origenNombre", a.origenNombre)
+            .putString("estadoLlamada", a.estadoLlamada)
             .putString("ventanasAbiertas", a.ventanasAbiertas)
             .putString("motivoDescarte", a.motivoDescarte)
             .putLong("servicioConectado", a.servicioConectado)
@@ -82,13 +88,15 @@ class AlmacenAjustes(context: Context) {
     fun guardarDiagnostico(
         texto: String,
         nombre: String? = null,
-        numero: String? = null
+        numero: String? = null,
+        origen: String = ""
     ) {
         preferencias.edit()
             .putString("diagnostico", texto.take(400))
             .putLong("diagnosticoHora", System.currentTimeMillis())
             .putString("ultimoNombre", nombre ?: "")
             .putString("ultimoNumero", numero ?: "")
+            .putString("origenNombre", origen)
             .putInt("ultimasRepeticiones", 0)
             .putString("ventanasAbiertas", "")
             .putString("motivoDescarte", "")
@@ -121,6 +129,15 @@ class AlmacenAjustes(context: Context) {
             .apply()
     }
 
+    /** El último estado de llamada que reportó el teléfono, con su hora. */
+    fun guardarEstadoLlamada(estado: String) {
+        val hora = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        preferencias.edit()
+            .putString("estadoLlamada", "$hora $estado")
+            .apply()
+    }
+
     /** Que el servicio de accesibilidad está vivo desde esta hora. */
     fun guardarServicioConectado() {
         preferencias.edit()
@@ -140,6 +157,8 @@ class AlmacenAjustes(context: Context) {
             .putString("ventanaClase", "")
             .putLong("ventanaHora", 0L)
             .putBoolean("ventanaEsCandidata", false)
+            .putString("origenNombre", "")
+            .putString("estadoLlamada", "")
             .putString("ventanasAbiertas", "")
             .putString("motivoDescarte", "")
             .apply()

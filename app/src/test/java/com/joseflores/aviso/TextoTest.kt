@@ -225,4 +225,24 @@ class TextoTest {
         )
         assertEquals("Ventanas abiertas: no se pudo ver ninguna.", lineaDeVentanasAbiertas(""))
     }
+
+    @Test
+    fun elDiagnosticoDistingueDeDondeSalioElNombre() {
+        assertEquals(
+            "Nombre: Juan Pérez (de la agenda).",
+            lineaDeNombre(ORIGEN_AGENDA, "Juan Pérez")
+        )
+        assertEquals(
+            "Nombre: Juan Pérez (leído de la pantalla).",
+            lineaDeNombre(ORIGEN_PANTALLA, "Juan Pérez")
+        )
+        assertEquals(
+            "Nombre: sin nombre; el número no está en la agenda.",
+            lineaDeNombre(ORIGEN_SIN_CONTACTO, null)
+        )
+        assertEquals(
+            "Nombre: sin dato; falta el permiso de contactos.",
+            lineaDeNombre(ORIGEN_SIN_DATO, null)
+        )
+    }
 }

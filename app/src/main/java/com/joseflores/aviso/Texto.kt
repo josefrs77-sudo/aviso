@@ -235,6 +235,21 @@ fun lineaDeVentana(paquete: String, clase: String, hora: String, esCandidata: Bo
     return "Última ventana a las $hora: $nombre. $que"
 }
 
+/** De dónde salió el nombre que se anunció. */
+const val ORIGEN_AGENDA = "agenda"
+const val ORIGEN_PANTALLA = "pantalla"
+const val ORIGEN_SIN_CONTACTO = "sin contacto"
+const val ORIGEN_SIN_DATO = "sin dato"
+
+/** La línea del diagnóstico que dice qué pasó con el nombre. */
+fun lineaDeNombre(origen: String, nombre: String?): String = when (origen) {
+    ORIGEN_AGENDA -> "Nombre: ${nombre ?: "sin nombre"} (de la agenda)."
+    ORIGEN_PANTALLA -> "Nombre: ${nombre ?: "sin nombre"} (leído de la pantalla)."
+    ORIGEN_SIN_CONTACTO -> "Nombre: sin nombre; el número no está en la agenda."
+    ORIGEN_SIN_DATO -> "Nombre: sin dato; falta el permiso de contactos."
+    else -> "Nombre: ${nombre ?: "sin nombre"}."
+}
+
 /** La línea del diagnóstico que dice si el servicio llegó a conectarse. */
 fun lineaDeServicio(hora: String): String =
     if (hora.isBlank()) {

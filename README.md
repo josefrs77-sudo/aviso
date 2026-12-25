@@ -12,7 +12,8 @@ funcione en el teléfono, y si no funciona el proyecto se detiene ahí.
 ## Cómo sabe quién llama
 
 No pide el papel de identificador de llamadas ni permisos de registro de
-llamadas. Lee la pantalla de la llamada entrante con su propio servicio de
+llamadas. El nombre del contacto lo busca en la agenda con el número que lee de
+la pantalla. Lee la pantalla de la llamada entrante con su propio servicio de
 accesibilidad: ahí ya están escritos el nombre del contacto y el número, y se
 leen como se lee cualquier otra pantalla.
 
@@ -36,6 +37,9 @@ TalkBack quitó su opción de anunciar llamadas hace años.
   - **Permiso de teléfono**: lo pide. Sirve para saber cuándo suena el teléfono,
     no leer la pantalla cuando no hay llamada, y repetir el aviso hasta que
     termine el tono.
+  - **Permiso de contactos**: lo pide. Sirve para buscar en la agenda el nombre
+    del número que llama, porque la pantalla de la llamada del teléfono no lo
+    escribe. Sin este permiso se anuncia solo el número.
   - **Texto crudo en el diagnóstico**: si se guarda o no el texto tal cual se
     leyó de la pantalla. Se puede apagar.
   - **Borrar el diagnóstico**: borra lo guardado de la última llamada.

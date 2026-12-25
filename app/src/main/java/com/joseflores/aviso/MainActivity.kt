@@ -53,7 +53,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val VERSION = "0.1.5"
+const val VERSION = "0.1.7"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {
@@ -189,6 +189,16 @@ fun Inicio(
         )
     }
 
+    if (ajustes.activo && !tienePermisoDeContactos(contexto)) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Falta el permiso de contactos: sin él la app no puede decir el nombre, " +
+                "solo el número. Está en Llamadas.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+
     Fila("Llamadas") { ir(Pantalla.Llamadas) }
     Fila("Acerca de") { ir(Pantalla.Acerca) }
 }
@@ -287,6 +297,29 @@ fun PantallaLlamadas(
     )
     Spacer(Modifier.height(8.dp))
 
+    var contactosConcedidos by remember { mutableStateOf(tienePermisoDeContactos(contexto)) }
+    val lanzadorContactos = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { concedido -> contactosConcedidos = concedido }
+
+    Fila("Permiso de contactos: ${if (contactosConcedidos) "Concedido" else "Negado"}") {
+        if (contactosConcedidos) {
+            contexto.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(
+                    android.net.Uri.parse("package:${contexto.packageName}")
+                )
+            )
+        } else {
+            lanzadorContactos.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+    Text(
+        text = "Sirve para buscar en la agenda el nombre del número que llama: la pantalla " +
+            "de la llamada del teléfono no lo escribe. Sin este permiso se anuncia solo el número.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Spacer(Modifier.height(8.dp))
+
     Fila("Texto crudo en el diagnóstico: ${if (ajustes.textoCrudo) "Sí" else "No"}") {
         almacen.guardar(ajustes.copy(textoCrudo = !ajustes.textoCrudo))
         estado.value = almacen.leer()
@@ -347,17 +380,20 @@ fun textoDiagnostico(a: Ajustes): String {
     if (a.diagnostico.isBlank()) {
         partes.add("Todavía no leyó ninguna llamada.")
     } else {
-        val nombre = a.ultimoNombre.ifBlank { "sin nombre" }
         val numero = a.ultimoNumero.ifBlank { "sin número" }
         val veces = when (a.ultimasRepeticiones) {
             0 -> "ninguna vez todavía"
             1 -> "1 vez"
             else -> "${a.ultimasRepeticiones} veces"
         }
-        partes.add("Nombre: $nombre. Número: $numero. Repetido: $veces.\n${a.diagnostico}")
+        partes.add(lineaDeNombre(a.origenNombre, a.ultimoNombre))
+        partes.add("Número: $numero. Repetido: $veces.\n${a.diagnostico}")
     }
 
     partes.add(lineaDeServicio(horaDe(a.servicioConectado)))
+    if (a.estadoLlamada.isNotBlank()) {
+        partes.add("Estado de llamada según el teléfono: ${a.estadoLlamada}.")
+    }
     partes.add(
         lineaDeVentana(a.ventanaPaquete, a.ventanaClase, horaDe(a.ventanaHora), a.ventanaEsCandidata)
     )

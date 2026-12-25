@@ -3,7 +3,9 @@ package com.joseflores.aviso
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
+import android.os.Build
 import android.telephony.PhoneStateListener
+import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -35,6 +37,7 @@ class ServicioLlamadas : AccessibilityService() {
 
     private var telefono: TelephonyManager? = null
     private var oyente: PhoneStateListener? = null
+    private var escuchaNueva: TelephonyCallback? = null
     private var anunciada = false
 
     /** La última ventana anotada, para no escribir en cada evento repetido. */
@@ -62,18 +65,49 @@ class ServicioLlamadas : AccessibilityService() {
 
         val gestor = getSystemService(TelephonyManager::class.java)
         telefono = gestor
-        val escucha = object : PhoneStateListener() {
-            override fun onCallStateChanged(estado: Int, numero: String?) {
-                EstadoLlamada.estado = estado
-                if (estado != TelephonyManager.CALL_STATE_RINGING) {
-                    anunciada = false
-                    Voz.detener()
+
+        // Android 12 o más: TelephonyCallback, que es lo que recomienda la
+        // referencia. En versiones anteriores queda el escucha viejo.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val nueva = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                override fun onCallStateChanged(estado: Int) {
+                    alCambiarEstado(estado)
                 }
             }
+            escuchaNueva = nueva
+            runCatching {
+                gestor?.registerTelephonyCallback(
+                    androidx.core.content.ContextCompat.getMainExecutor(this),
+                    nueva
+                )
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            val escucha = object : PhoneStateListener() {
+                override fun onCallStateChanged(estado: Int, numero: String?) {
+                    alCambiarEstado(estado)
+                }
+            }
+            oyente = escucha
+            runCatching {
+                @Suppress("DEPRECATION")
+                gestor?.listen(escucha, PhoneStateListener.LISTEN_CALL_STATE)
+            }
         }
-        oyente = escucha
-        runCatching {
-            gestor?.listen(escucha, PhoneStateListener.LISTEN_CALL_STATE)
+    }
+
+    /** Lo que se hace cada vez que el teléfono cambia de estado de llamada. */
+    private fun alCambiarEstado(estado: Int) {
+        EstadoLlamada.estado = estado
+        val nombre = when (estado) {
+            TelephonyManager.CALL_STATE_RINGING -> "sonando"
+            TelephonyManager.CALL_STATE_OFFHOOK -> "en llamada"
+            else -> "en reposo"
+        }
+        AlmacenAjustes(this).guardarEstadoLlamada(nombre)
+        if (estado != TelephonyManager.CALL_STATE_RINGING) {
+            anunciada = false
+            Voz.detener()
         }
     }
 
@@ -81,6 +115,9 @@ class ServicioLlamadas : AccessibilityService() {
         @Suppress("DEPRECATION")
         runCatching {
             oyente?.let { telefono?.listen(it, PhoneStateListener.LISTEN_NONE) }
+        }
+        runCatching {
+            escuchaNueva?.let { telefono?.unregisterTelephonyCallback(it) }
         }
         super.onDestroy()
     }
@@ -156,12 +193,23 @@ class ServicioLlamadas : AccessibilityService() {
         // cualquier texto, sea o no de un control.
         val numero = textos.firstOrNull { pareceNumero(it.valor) }?.valor
 
-        // El nombre, solo de un texto que no sea un botón ni una instrucción.
-        // Si no hay ninguno, se queda sin nombre: no se rellena con lo que haya.
-        val nombre = textos.firstOrNull {
+        // El nombre de la pantalla, solo si no es un botón ni una instrucción.
+        val nombreEnPantalla = textos.firstOrNull {
             !it.esControl && it.valor != numero && !pareceNumero(it.valor) &&
                 !esEtiquetaDeBoton(it.valor) && it.valor.length in 2..60
         }?.valor
+
+        // La pantalla de Samsung no escribe el nombre del contacto: se busca en
+        // la agenda con el número. Si el número no está, se anuncia solo el
+        // número, nunca el texto de un botón.
+        val nombreDeAgenda = numero?.let { nombreEnAgenda(this, it) }
+        val nombre = nombreDeAgenda ?: nombreEnPantalla
+        val origen = when {
+            nombreDeAgenda != null -> ORIGEN_AGENDA
+            nombreEnPantalla != null -> ORIGEN_PANTALLA
+            !tienePermisoDeContactos(this) -> ORIGEN_SIN_DATO
+            else -> ORIGEN_SIN_CONTACTO
+        }
 
         val numeroAgrupado = numero?.let { agruparNumero(it) }
 
@@ -182,7 +230,7 @@ class ServicioLlamadas : AccessibilityService() {
         } else {
             ""
         }
-        almacen.guardarDiagnostico("$cabecera\n$resumen$crudo", nombre, numeroAgrupado)
+        almacen.guardarDiagnostico("$cabecera\n$resumen$crudo", nombre, numeroAgrupado, origen)
 
         if (queDecir == null) return
 

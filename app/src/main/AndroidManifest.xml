@@ -4,6 +4,10 @@
     <!-- Para saber cuándo empieza y cuándo termina el tono de llamada. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
+    <!-- Para buscar el nombre del número en la agenda: la pantalla de la
+         llamada de Samsung no escribe el nombre como texto. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- El aviso fijo del servicio en primer plano. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
