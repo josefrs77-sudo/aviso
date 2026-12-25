@@ -318,10 +318,36 @@ const val ORIGEN_PANTALLA = "pantalla"
 const val ORIGEN_SIN_CONTACTO = "sin contacto"
 const val ORIGEN_SIN_DATO = "sin dato"
 
+/** El nombre que se va a decir y de dónde salió. */
+data class NombreElegido(val nombre: String?, val origen: String)
+
+/**
+ * De dónde sale el nombre que se dice. En orden:
+ * 1. De la agenda, si el número está ahí y hay permiso de contactos.
+ * 2. De la pantalla, si la pantalla lo trae (Samsung a veces lo escribe).
+ * 3. De ningún lado: se anuncia solo el número. Nunca se inventa uno.
+ */
+fun elegirNombre(
+    nombreDeAgenda: String?,
+    nombreDePantalla: String?,
+    hayPermisoDeContactos: Boolean
+): NombreElegido {
+    if (nombreDeAgenda != null) return NombreElegido(nombreDeAgenda, ORIGEN_AGENDA)
+    if (nombreDePantalla != null) return NombreElegido(nombreDePantalla, ORIGEN_PANTALLA)
+    return NombreElegido(
+        null,
+        if (hayPermisoDeContactos) ORIGEN_SIN_CONTACTO else ORIGEN_SIN_DATO
+    )
+}
+
 /** La línea del diagnóstico que dice qué pasó con el nombre. */
-fun lineaDeNombre(origen: String, nombre: String?): String = when (origen) {
+fun lineaDeNombre(origen: String, nombre: String?, motivo: String = ""): String = when (origen) {
     ORIGEN_AGENDA -> "Nombre: ${nombre ?: "sin nombre"} (de la agenda)."
-    ORIGEN_PANTALLA -> "Nombre: ${nombre ?: "sin nombre"} (leído de la pantalla)."
+    ORIGEN_PANTALLA -> if (motivo.isBlank()) {
+        "Nombre: ${nombre ?: "sin nombre"} (leído de la pantalla)."
+    } else {
+        "Nombre: ${nombre ?: "sin nombre"} (leído de la pantalla, $motivo)."
+    }
     ORIGEN_SIN_CONTACTO -> "Nombre: sin nombre; el número no está en la agenda."
     ORIGEN_SIN_DATO -> "Nombre: sin dato; falta el permiso de contactos."
     else -> "Nombre: ${nombre ?: "sin nombre"}."
@@ -414,3 +440,122 @@ private fun siguienteEnLaEscala(valor: Int): Int =
 
 /** Cómo se llama la voz elegida en el renglón: su nombre, o "la del motor". */
 fun etiquetaVoz(voz: String): String = if (voz.isBlank()) "La del motor" else voz
+
+/** Un texto de la pantalla de la llamada, y si viene de un control. */
+data class TextoDePantalla(val valor: String, val esControl: Boolean)
+
+/** Nombres con los que la pantalla anuncia que hay una llamada esperando. */
+private val ANCLAS_DE_ESPERA = listOf("llamada en espera", "segunda llamada", "call waiting")
+
+/** Nombres con los que la pantalla anuncia la llamada que entra. */
+private val ANCLAS_DE_ENTRADA = listOf(
+    "llamada entrante", "llamada de", "incoming call", "llamada recibida"
+)
+
+/** Si el texto es una etiqueta del tipo de teléfono y no un nombre. */
+fun esTipoDeTelefono(texto: String): Boolean = normalizar(texto) in TIPOS_DE_TELEFONO
+
+/**
+ * Si el texto es un dato de la pantalla y no un nombre: "Última llamada: Ayer",
+ * "Llamada perdida: ...". Se reconoce por los dos puntos, que un nombre de
+ * persona no lleva, y por cómo empieza.
+ */
+fun esDatoDePantalla(texto: String): Boolean {
+    if (texto.contains(':')) return true
+    val limpio = normalizar(texto)
+    return limpio.startsWith("ultima llamada") || limpio.startsWith("llamada perdida") ||
+        limpio.startsWith("perdida")
+}
+
+/** Si el texto sirve como nombre del que llama. */
+private fun sirveDeNombre(t: TextoDePantalla): Boolean =
+    !t.esControl && !pareceNumero(t.valor) && !esEtiquetaDeBoton(t.valor) &&
+        !esDatoDePantalla(t.valor) && !esTipoDeTelefono(t.valor) &&
+        t.valor.length in 2..60
+
+private fun mismosDigitos(a: String, b: String): Boolean =
+    a.filter { it.isDigit() } == b.filter { it.isDigit() }
+
+private fun esAncla(valor: String, anclas: List<String>): Boolean {
+    val limpio = normalizar(valor)
+    return anclas.any { limpio.contains(it) }
+}
+
+/**
+ * El nombre del que llama, leído de la pantalla.
+ *
+ * No se adivina por descarte: en una llamada real de Samsung, "Última llamada:
+ * Ayer" es un texto normal (no un botón) y la regla vieja lo tomó como nombre
+ * aunque el de verdad, "Liliana", venía después. Por eso ahora se usa la
+ * estructura de la pantalla:
+ *
+ * 1. Si hay una llamada en espera, el nombre es el primero que sirve después de
+ *    esa etiqueta: es la llamada nueva, no la que ya estaba.
+ * 2. Si no, el nombre es el primer texto que sirve ANTES del número, porque
+ *    Samsung escribe nombre, tipo de teléfono y número, en ese orden.
+ * 3. Si no hay número, el primero que sirve después de "Llamada entrante".
+ * 4. Y si no hay ni número ni ancla, el primero que sirva, ya con los filtros
+ *    nuevos.
+ *
+ * Si nada pasa los filtros, devuelve null y se anuncia solo el número: es mejor
+ * no decir nombre que decir uno equivocado.
+ */
+/** El nombre leído y por qué camino se encontró, para el diagnóstico. */
+data class NombreEnPantalla(val nombre: String?, val motivo: String)
+
+/** Los motivos, cortos, para que quepan en el diagnóstico. */
+const val NOMBRE_ANTES_DEL_NUMERO = "antes del número"
+const val NOMBRE_TRAS_LA_ESPERA = "tras la llamada en espera"
+const val NOMBRE_TRAS_LA_ENTRANTE = "tras la llamada entrante"
+const val NOMBRE_SIN_ANCLA = "sin ancla en la pantalla"
+const val NOMBRE_NO_ENCONTRADO = "no se encontró"
+
+/** El nombre del que llama; null si ninguno pasa los filtros. */
+fun nombreDeLaPantalla(textos: List<TextoDePantalla>, numero: String?): String? =
+    leerNombre(textos, numero).nombre
+
+/** El nombre del que llama y por qué camino se encontró. */
+fun leerNombre(textos: List<TextoDePantalla>, numero: String?): NombreEnPantalla {
+    val limpios = textos.map { TextoDePantalla(limpiarNombre(it.valor), it.esControl) }
+
+    // 1. Llamada en espera: la nueva va después de esa etiqueta.
+    val espera = limpios.indexOfFirst { esAncla(it.valor, ANCLAS_DE_ESPERA) }
+    if (espera >= 0) {
+        for (j in espera + 1 until limpios.size) {
+            if (sirveDeNombre(limpios[j])) {
+                return NombreEnPantalla(limpios[j].valor, NOMBRE_TRAS_LA_ESPERA)
+            }
+        }
+    }
+
+    // 2. El texto justo antes del número.
+    val delNumero = numero?.let { buscado ->
+        limpios.indexOfFirst { pareceNumero(it.valor) && mismosDigitos(it.valor, buscado) }
+    } ?: -1
+    val desde = if (delNumero >= 0) delNumero else limpios.indexOfFirst { pareceNumero(it.valor) }
+    if (desde > 0) {
+        for (j in desde - 1 downTo 0) {
+            if (sirveDeNombre(limpios[j])) {
+                return NombreEnPantalla(limpios[j].valor, NOMBRE_ANTES_DEL_NUMERO)
+            }
+        }
+    }
+
+    // 3. Después de "Llamada entrante".
+    val entrada = limpios.indexOfFirst { esAncla(it.valor, ANCLAS_DE_ENTRADA) }
+    if (entrada >= 0) {
+        for (j in entrada + 1 until limpios.size) {
+            if (sirveDeNombre(limpios[j])) {
+                return NombreEnPantalla(limpios[j].valor, NOMBRE_TRAS_LA_ENTRANTE)
+            }
+        }
+    }
+
+    // 4. Sin número y sin ancla.
+    val suelto = limpios.firstOrNull { sirveDeNombre(it) }
+    return if (suelto != null) {
+        NombreEnPantalla(suelto.valor, NOMBRE_SIN_ANCLA)
+    } else {
+        NombreEnPantalla(null, NOMBRE_NO_ENCONTRADO)
+    }
+}

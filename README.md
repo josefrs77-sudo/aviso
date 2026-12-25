@@ -37,8 +37,11 @@ TalkBack quitó su opción de anunciar llamadas hace años.
 - **Llamadas**:
   - **Texto antes del nombre**: se puede cambiar o dejar vacío.
   - **Qué leer**: nombre, nombre y número, o solo número. Si no hay nombre, cae
-    al número. El nombre nunca se toma de un botón ni de una instrucción de la
-    pantalla: si no hay uno de verdad, se anuncia solo el número.
+    al número. El nombre no se adivina por descarte: se busca por la estructura
+    de la pantalla (el texto justo antes del número, o el primero después de
+    "Llamada entrante", o después de "Llamada en espera"). Nunca se toma un
+    botón, una instrucción ni un dato como "Última llamada: Ayer"; si no hay un
+    nombre de verdad, se anuncia solo el número.
   - **Repeticiones**: una cantidad de veces, o hasta que termine el tono.
   - **Probar la voz**: dice un ejemplo sin esperar a que alguien llame.
   - **Motor de voz**: no se elige; se usa el del teléfono, el mismo que el lector

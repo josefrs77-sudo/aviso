@@ -43,6 +43,15 @@ Son controles que todos los lectores conocen y anuncian sin ayuda. Se pierde
 la fila única y el anuncio al tocar, así que es el último recurso, no el
 primero.
 
+## El mismo principio fuera de los renglones
+
+La regla de fondo sirve para cualquier dato que se lea de una pantalla ajena:
+**no adivinar por descarte, usar la estructura**. En la llamada entrante, el
+nombre se busca por su lugar respecto al número y a las etiquetas de la pantalla,
+no por "el primer texto que no sea un botón": así fue como "Última llamada: Ayer"
+se coló como nombre en una llamada real. Está en `nombreDeLaPantalla` y
+`leerNombre`, en `Texto.kt`, con sus pruebas.
+
 ## Referencias
 
 - Semántica de accesibilidad en Compose: https://developer.android.com/develop/ui/compose/accessibility/semantics

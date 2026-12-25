@@ -382,4 +382,164 @@ class TextoTest {
         assertEquals("La del motor", etiquetaVoz(""))
         assertEquals("es-us-x-sfb-local", etiquetaVoz("es-us-x-sfb-local"))
     }
+    // Los textos, en el orden en que los entrega la pantalla de Samsung. Es el
+    // volcado de una llamada real del 25 de diciembre, donde la app dijo
+    // "Llamada entrante de Última llamada: Ayer".
+    private fun pantallaDeLlamadaReal(numero: String, nombre: String?): List<TextoDePantalla> {
+        val lista = mutableListOf(
+            TextoDePantalla("Más opciones, Pulse dos veces para abrir.", true),
+            TextoDePantalla("Más opciones", false),
+            TextoDePantalla(
+                "Responder, Deslice hacia la derecha con dos dedos para responder la llamada.",
+                true
+            ),
+            TextoDePantalla("Última llamada: Ayer", false),
+            TextoDePantalla(
+                "Rechazar, Deslice hacia la izquierda con dos dedos para rechazar la llamada.",
+                true
+            ),
+            TextoDePantalla("Llamada entrante", false)
+        )
+        if (nombre != null) lista.add(TextoDePantalla(nombre, false))
+        lista.add(TextoDePantalla("Móvil", false))
+        lista.add(TextoDePantalla(numero, false))
+        return lista
+    }
+
+    @Test
+    fun elNombreEsElDeAntesDelNumeroYNoLaUltimaLlamada() {
+        val textos = pantallaDeLlamadaReal("+52 871 345 9701", "Liliana")
+        assertEquals("Liliana", nombreDeLaPantalla(textos, "+52 871 345 9701"))
+    }
+
+    @Test
+    fun sinNombreEnLaPantallaNoSeInventaUno() {
+        val textos = pantallaDeLlamadaReal("+52 872 114 5993", null)
+        assertNull(nombreDeLaPantalla(textos, "+52 872 114 5993"))
+    }
+
+    @Test
+    fun unDatoDeLaPantallaNuncaEsNombre() {
+        assertTrue(esDatoDePantalla("Última llamada: Ayer"))
+        assertTrue(esDatoDePantalla("Llamada perdida: Liliana"))
+        assertFalse(esDatoDePantalla("Liliana"))
+        assertFalse(esDatoDePantalla("Juan Pérez"))
+        // Aunque venga sin dos puntos, si empieza así es un dato.
+        assertTrue(esDatoDePantalla("Última llamada Ayer"))
+    }
+
+    @Test
+    fun laEtiquetaDelTipoDeTelefonoNoEsNombre() {
+        assertTrue(esTipoDeTelefono("Móvil"))
+        assertTrue(esTipoDeTelefono("MÓVIL"))
+        assertTrue(esTipoDeTelefono("Casa"))
+        assertTrue(esTipoDeTelefono("Trabajo"))
+        assertFalse(esTipoDeTelefono("Liliana"))
+    }
+
+    @Test
+    fun conLlamadaEnEsperaSeTomaElDeLaLlamadaNueva() {
+        val textos = listOf(
+            TextoDePantalla("En llamada", false),
+            TextoDePantalla("Liliana", false),
+            TextoDePantalla("Móvil", false),
+            TextoDePantalla("+52 871 345 9701", false),
+            TextoDePantalla("Llamada en espera", false),
+            TextoDePantalla("Pedro", false),
+            TextoDePantalla("Móvil", false),
+            TextoDePantalla("+52 551 122 3344", false)
+        )
+        assertEquals("Pedro", nombreDeLaPantalla(textos, "+52 551 122 3344"))
+    }
+
+    @Test
+    fun sinNumeroSeUsaLaLlamadaEntranteComoAncla() {
+        val textos = listOf(
+            TextoDePantalla("Última llamada: Ayer", false),
+            TextoDePantalla("Llamada entrante", false),
+            TextoDePantalla("Rosa", false),
+            TextoDePantalla("Casa", false)
+        )
+        assertEquals("Rosa", nombreDeLaPantalla(textos, null))
+    }
+
+    @Test
+    fun unNombreDeVerdadConDosPalabrasSeRespeta() {
+        val textos = pantallaDeLlamadaReal("+52 871 345 9701", "Jesús Aguilar")
+        assertEquals("Jesús Aguilar", nombreDeLaPantalla(textos, "+52 871 345 9701"))
+    }
+    @Test
+    fun elDiagnosticoDicePorDondeSalioElNombreDeLaPantalla() {
+        val textos = pantallaDeLlamadaReal("+52 871 345 9701", "Liliana")
+        val leido = leerNombre(textos, "+52 871 345 9701")
+        assertEquals("Liliana", leido.nombre)
+        assertEquals(NOMBRE_ANTES_DEL_NUMERO, leido.motivo)
+        assertEquals(
+            "Nombre: Liliana (leído de la pantalla, antes del número).",
+            lineaDeNombre(ORIGEN_PANTALLA, "Liliana", leido.motivo)
+        )
+    }
+
+    @Test
+    fun cuandoNoHayNombreElDiagnosticoLoTambienLoDice() {
+        val textos = pantallaDeLlamadaReal("+52 872 114 5993", null)
+        val leido = leerNombre(textos, "+52 872 114 5993")
+        assertNull(leido.nombre)
+        assertEquals(NOMBRE_NO_ENCONTRADO, leido.motivo)
+    }
+    // Los tres casos que José pidió que quedaran cubiertos.
+
+    @Test
+    fun casoUnoNumeroEnContactosYPermisoDado_NombreDeLaAgenda() {
+        val elegido = elegirNombre("Liliana", "Liliana", true)
+        assertEquals("Liliana", elegido.nombre)
+        assertEquals(ORIGEN_AGENDA, elegido.origen)
+        // El nombre de la agenda gana aunque la pantalla traiga otro.
+        val otro = elegirNombre("Liliana Pérez", "Liliana", true)
+        assertEquals("Liliana Pérez", otro.nombre)
+        assertEquals(ORIGEN_AGENDA, otro.origen)
+    }
+
+    @Test
+    fun casoDosNumeroEnContactosSinPermiso_NombreDeLaPantalla() {
+        val textos = pantallaDeLlamadaReal("+52 871 345 9701", "Liliana")
+        val deLaPantalla = nombreDeLaPantalla(textos, "+52 871 345 9701")
+        val elegido = elegirNombre(null, deLaPantalla, false)
+        assertEquals("Liliana", elegido.nombre)
+        assertEquals(ORIGEN_PANTALLA, elegido.origen)
+        assertEquals(
+            "Llamada entrante de Liliana, +52 87 13 45 97 01",
+            armarAnuncio(
+                LEER_NOMBRE_Y_NUMERO,
+                "Llamada entrante de",
+                elegido.nombre,
+                agruparNumero("+52 871 345 9701")
+            )
+        )
+    }
+
+    @Test
+    fun casoTresNumeroDesconocido_SoloElNumero() {
+        val textos = pantallaDeLlamadaReal("+52 872 114 5993", null)
+        val deLaPantalla = nombreDeLaPantalla(textos, "+52 872 114 5993")
+        val elegido = elegirNombre(null, deLaPantalla, false)
+        assertNull(elegido.nombre)
+        assertEquals(ORIGEN_SIN_DATO, elegido.origen)
+        assertEquals(
+            "Llamada entrante de +52 87 21 14 59 93",
+            armarAnuncio(
+                LEER_NOMBRE_Y_NUMERO,
+                "Llamada entrante de",
+                elegido.nombre,
+                agruparNumero("+52 872 114 5993")
+            )
+        )
+    }
+
+    @Test
+    fun conPermisoYNumeroDesconocidoTampocoSeInventaNombre() {
+        val elegido = elegirNombre(null, null, true)
+        assertNull(elegido.nombre)
+        assertEquals(ORIGEN_SIN_CONTACTO, elegido.origen)
+    }
 }

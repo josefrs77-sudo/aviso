@@ -57,7 +57,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val VERSION = "0.1.9"
+const val VERSION = "0.1.10"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {
@@ -513,7 +513,7 @@ fun textoDiagnostico(a: Ajustes): String {
             1 -> "1 vez"
             else -> "${a.ultimasRepeticiones} veces"
         }
-        partes.add(lineaDeNombre(a.origenNombre, a.ultimoNombre))
+        partes.add(lineaDeNombre(a.origenNombre, a.ultimoNombre, a.motivoNombre))
         partes.add("Número: $numero. Repetido: $veces.\n${a.diagnostico}")
     }
 

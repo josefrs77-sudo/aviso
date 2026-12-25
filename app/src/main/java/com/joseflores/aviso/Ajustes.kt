@@ -33,6 +33,7 @@ data class Ajustes(
     val ventanaHora: Long = 0L,
     val ventanaEsCandidata: Boolean = false,
     val origenNombre: String = "",
+    val motivoNombre: String = "",
     val estadoLlamada: String = "",
     val ventanasAbiertas: String = "",
     val motivoDescarte: String = "",
@@ -71,6 +72,7 @@ class AlmacenAjustes(context: Context) {
         ventanaHora = preferencias.getLong("ventanaHora", 0L),
         ventanaEsCandidata = preferencias.getBoolean("ventanaEsCandidata", false),
         origenNombre = preferencias.getString("origenNombre", "") ?: "",
+        motivoNombre = preferencias.getString("motivoNombre", "") ?: "",
         estadoLlamada = preferencias.getString("estadoLlamada", "") ?: "",
         ventanasAbiertas = preferencias.getString("ventanasAbiertas", "") ?: "",
         motivoDescarte = preferencias.getString("motivoDescarte", "") ?: "",
@@ -139,7 +141,8 @@ class AlmacenAjustes(context: Context) {
         texto: String,
         nombre: String? = null,
         numero: String? = null,
-        origen: String = ""
+        origen: String = "",
+        motivo: String = ""
     ) {
         preferencias.edit()
             .putString("diagnostico", recortarDiagnostico(texto))
@@ -147,6 +150,7 @@ class AlmacenAjustes(context: Context) {
             .putString("ultimoNombre", nombre ?: "")
             .putString("ultimoNumero", numero ?: "")
             .putString("origenNombre", origen)
+            .putString("motivoNombre", motivo)
             .putInt("ultimasRepeticiones", 0)
             .putString("motivoDescarte", "")
             .apply()
@@ -226,6 +230,7 @@ class AlmacenAjustes(context: Context) {
             .putLong("ventanaHora", 0L)
             .putBoolean("ventanaEsCandidata", false)
             .putString("origenNombre", "")
+            .putString("motivoNombre", "")
             .putString("estadoLlamada", "")
             .putString("ventanasAbiertas", "")
             .putString("motivoDescarte", "")

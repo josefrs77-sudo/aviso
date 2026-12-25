@@ -88,9 +88,6 @@ class ServicioLlamadas : AccessibilityService() {
         val raiz: AccessibilityNodeInfo
     )
 
-    /** Un texto de la pantalla, y si viene de un control y no de un dato. */
-    private data class Texto(val valor: String, val esControl: Boolean)
-
     private val siguienteIntento = Runnable { intentoDeLectura() }
 
     companion object {
@@ -342,25 +339,23 @@ class ServicioLlamadas : AccessibilityService() {
         // cualquier texto, sea o no de un control.
         val numero = textos.firstOrNull { pareceNumero(it.valor) }?.valor
 
-        // El nombre de la pantalla, solo si no es un botón ni una instrucción.
-        // Se limpia antes de compararlo: Samsung lo escribe con separadores y a
-        // veces con el tipo de teléfono pegado.
-        val nombreEnPantalla = textos.firstOrNull {
-            !it.esControl && it.valor != numero && !pareceNumero(it.valor) &&
-                !esEtiquetaDeBoton(it.valor) && limpiarNombre(it.valor).length in 2..60
-        }?.let { limpiarNombre(it.valor) }
+        // El nombre de la pantalla, por la estructura y no por descarte: ver
+        // nombreDeLaPantalla en Texto.kt. Si no hay uno que pase los filtros,
+        // se anuncia solo el número.
+        val leido = leerNombre(textos, numero)
+        val nombreEnPantalla = leido.nombre
 
         // La pantalla de Samsung no siempre escribe el nombre del contacto: se
         // busca en la agenda con el número. Si el número no está, se anuncia
         // solo el número, nunca el texto de un botón.
         val nombreDeAgenda = numero?.let { nombreEnAgenda(this, it) }
-        val nombre = nombreDeAgenda ?: nombreEnPantalla
-        val origen = when {
-            nombreDeAgenda != null -> ORIGEN_AGENDA
-            nombreEnPantalla != null -> ORIGEN_PANTALLA
-            !tienePermisoDeContactos(this) -> ORIGEN_SIN_DATO
-            else -> ORIGEN_SIN_CONTACTO
-        }
+        val elegido = elegirNombre(
+            nombreDeAgenda,
+            nombreEnPantalla,
+            tienePermisoDeContactos(this)
+        )
+        val nombre = elegido.nombre
+        val origen = elegido.origen
 
         val numeroAgrupado = numero?.let { agruparNumero(it) }
         val queDecir = armarAnuncio(ajustes.queLeer, ajustes.prefijo, nombre, numeroAgrupado)
@@ -390,7 +385,7 @@ class ServicioLlamadas : AccessibilityService() {
             marcarAnuncio()
             guardarDiagnostico(
                 almacen, ajustes, hora, elegida, intentos, queDecir,
-                nombre, numeroAgrupado, origen, textos
+                nombre, numeroAgrupado, origen, textos, leido.motivo
             )
             Voz.iniciar(this, ajustes)
             Voz.hablar(
@@ -410,7 +405,7 @@ class ServicioLlamadas : AccessibilityService() {
             marcarAnuncio()
             guardarDiagnostico(
                 almacen, ajustes, hora, elegida, intentos, queDecir,
-                nombre, numeroAgrupado, origen, textos
+                nombre, numeroAgrupado, origen, textos, leido.motivo
             )
             Voz.iniciar(this, ajustes)
             Voz.hablar(
@@ -424,7 +419,8 @@ class ServicioLlamadas : AccessibilityService() {
             // Se leyó la ventana muchas veces y nunca hubo ni nombre ni número.
             guardarDiagnostico(
                 almacen, ajustes, hora, elegida, intentos,
-                "No se encontró ni nombre ni número.", nombre, numeroAgrupado, origen, textos
+                "No se encontró ni nombre ni número.", nombre, numeroAgrupado, origen, textos,
+                leido.motivo
             )
         }
 
@@ -446,7 +442,8 @@ class ServicioLlamadas : AccessibilityService() {
         nombre: String?,
         numero: String?,
         origen: String,
-        textos: List<Texto>
+        textos: List<TextoDePantalla>,
+        motivo: String = ""
     ) {
         val cabecera = "$hora  intento $numeroDeIntento  ${ventana.paquete}/${ventana.clase}"
         val crudo = if (ajustes.textoCrudo) {
@@ -458,7 +455,7 @@ class ServicioLlamadas : AccessibilityService() {
         }
         // Las lecturas van aparte, en su propio campo: así el texto de la
         // pantalla no se come el espacio del tope del diagnóstico.
-        almacen.guardarDiagnostico("$cabecera\n$resumen$crudo", nombre, numero, origen)
+        almacen.guardarDiagnostico("$cabecera\n$resumen$crudo", nombre, numero, origen, motivo)
         almacen.guardarLecturas(lecturas.joinToString("\n"))
     }
 
@@ -507,10 +504,10 @@ class ServicioLlamadas : AccessibilityService() {
     private fun Ventana.vista(): VentanaVista = VentanaVista(paquete, clase, titulo)
 
     /** Junta los textos de la ventana de la llamada, marcando los de controles. */
-    private fun textosDeLaVentana(ventana: AccessibilityNodeInfo): List<Texto> {
+    private fun textosDeLaVentana(ventana: AccessibilityNodeInfo): List<TextoDePantalla> {
         val salida = LinkedHashMap<String, Boolean>()
         recorrer(ventana, 0, salida)
-        return salida.map { Texto(it.key, it.value) }
+        return salida.map { TextoDePantalla(it.key, it.value) }
     }
 
     private fun recorrer(
