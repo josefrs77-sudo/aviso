@@ -262,9 +262,12 @@ class TextoTest {
 
     @Test
     fun elTopeSePuedeBajarParaLasPruebas() {
-        val recortado = recortarDiagnostico("1234567890", 8)
-        assertEquals(8, recortado.length)
-        assertTrue(recortado.endsWith("[cortado]"))
+        // Con espacio para la marca completa, la marca va.
+        assertTrue(recortarDiagnostico("1234567890".repeat(3), 20).endsWith("[cortado]"))
+        // Sin espacio ni para la marca, se avisa con puntos suspensivos.
+        val corto = recortarDiagnostico("1234567890", 8)
+        assertEquals(8, corto.length)
+        assertTrue(corto.endsWith("…"))
     }
 
     @Test

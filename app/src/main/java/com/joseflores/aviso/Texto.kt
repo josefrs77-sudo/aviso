@@ -266,8 +266,10 @@ fun recortarDiagnostico(texto: String, maximo: Int = TOPE_DIAGNOSTICO): String {
     if (maximo <= 0) return ""
     if (texto.length <= maximo) return texto
     val marca = "\n[cortado]"
-    if (marca.length >= maximo) return texto.take(maximo)
-    return texto.take(maximo - marca.length) + marca
+    if (marca.length < maximo) return texto.take(maximo - marca.length) + marca
+    // Sin espacio ni para la marca completa: se recorta y se avisa con puntos
+    // suspensivos, para no perder el aviso de que falta texto.
+    return texto.take((maximo - 1).coerceAtLeast(0)) + "…"
 }
 
 /** La línea del diagnóstico con las ventanas que se vieron en ese momento. */
