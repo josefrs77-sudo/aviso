@@ -542,4 +542,41 @@ class TextoTest {
         assertNull(elegido.nombre)
         assertEquals(ORIGEN_SIN_CONTACTO, elegido.origen)
     }
+    @Test
+    fun elMotorDelSistemaSiempreSeAcepta() {
+        val d = decidirMotor("", null)
+        assertTrue(d.guardar)
+        assertFalse(d.avisar)
+    }
+
+    @Test
+    fun siContestaElMismoMotorSeAceptaSinAvisar() {
+        val d = decidirMotor("com.google.android.tts", "com.google.android.tts")
+        assertTrue(d.guardar)
+        assertFalse(d.avisar)
+    }
+
+    @Test
+    fun siContestaOtroMotorSeAvisaYNoSeGuarda() {
+        // Lo que pasa en un Samsung: se pide el de Samsung y contesta Google.
+        val d = decidirMotor("com.samsung.android.tts", "com.google.android.tts")
+        assertFalse(d.guardar)
+        assertTrue(d.avisar)
+    }
+
+    @Test
+    fun siNoSePudoSaberQueMotorContestoSeAceptaSinAvisar() {
+        val d = decidirMotor("com.samsung.android.tts", null)
+        assertTrue(d.guardar)
+        assertFalse(d.avisar)
+    }
+
+    @Test
+    fun elAvisoDelMotorDiceElHecho() {
+        assertEquals(
+            "El teléfono no deja que otras apps usen las voces de Samsung. " +
+                "Si continúa, Aviso usará las de Google.",
+            avisoDeMotor("Samsung", "Google")
+        )
+    }
 }

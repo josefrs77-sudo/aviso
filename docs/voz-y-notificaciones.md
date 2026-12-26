@@ -17,7 +17,9 @@ con sus valores de fábrica.
 Tictac es del mismo José y ya pasó por esto. Su archivo `Lector.kt` hace esto, y
 conviene copiarlo en vez de inventarlo:
 
-- **No elige motor: usa el del teléfono**, igual que TalkBack. En un Samsung el
+- **No elige motor: usa el del teléfono**, igual que TalkBack. (Aviso después
+  sí deja elegir motor, con el mismo aviso de Tictac: ver "El motor elegible",
+  abajo.) En un Samsung el
   que responde es el de Google, porque el de Samsung es privado y no deja que
   otras apps lo usen. Tictac lo comprueba preguntándole a la plataforma con qué
   motor quedó conectado (`getCurrentEngine`, por reflexión) y, si el teléfono no
@@ -153,6 +155,22 @@ Es la que usan los lectores de pantalla. Tiene dos ventajas y un costo:
   https://developer.android.com/reference/android/accessibilityservice/AccessibilityServiceInfo
 - El costo: salta el silencio. Si José pone el teléfono en silencio en una
   reunión, el aviso se oiría igual.
+
+### El motor elegible
+
+José pidió poder elegir cualquier motor de voz del teléfono, no solo el de
+Google. Se hace como en Tictac:
+
+- La lista de motores sale de preguntarle al teléfono qué servicios de voz hay,
+  con "El del sistema" primero (el que el teléfono tenga puesto, el mismo del
+  lector de pantalla).
+- Antes de dar por bueno un motor se le pregunta al teléfono **con cuál
+  contestó**. En un Samsung, pedir el motor de Samsung contesta Google, porque
+  Samsung solo presta sus voces a sus propias apps.
+- Si contestó otro, se avisa con el hecho y se deja decidir: "El teléfono no deja
+  que otras apps usen las voces de Samsung. Si continúa, Aviso usará las de
+  Google." Con "Continuar" y "Volver".
+- Si no se pudo saber con cuál contestó, se acepta sin avisar de más.
 
 ### Dónde suena: altavoz o audífonos
 

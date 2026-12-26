@@ -41,6 +41,24 @@
                 android:value="Anunciar en voz alta quién llama mientras suena el teléfono" />
         </service>
 
+        <!-- Escucha las notificaciones del teléfono y las dice en voz alta. El
+             acceso no es un permiso: lo da el usuario a mano en Ajustes, y sin
+             él el sistema no conecta este servicio. El meta-data le pide al
+             sistema que no le entregue las notificaciones en curso ni las
+             silenciosas. -->
+        <service
+            android:name=".ServicioNotificaciones"
+            android:exported="false"
+            android:label="@string/servicio_notificaciones"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.disabled_filter_types"
+                android:value="ongoing|silent" />
+        </service>
+
         <!-- Lee la pantalla de la llamada entrante. -->
         <service
             android:name=".ServicioLlamadas"

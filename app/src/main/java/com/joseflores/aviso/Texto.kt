@@ -559,3 +559,26 @@ fun leerNombre(textos: List<TextoDePantalla>, numero: String?): NombreEnPantalla
         NombreEnPantalla(null, NOMBRE_NO_ENCONTRADO)
     }
 }
+
+/** Qué hacer cuando el teléfono contesta con un motor distinto del pedido. */
+data class DecisionDeMotor(val guardar: Boolean, val avisar: Boolean)
+
+/**
+ * En un Samsung, pedir el motor de Samsung contesta Google, porque Samsung solo
+ * presta sus voces a sus propias apps. Antes de dar por bueno un motor se le
+ * pregunta al teléfono con cuál contestó: si contestó otro, se avisa y el
+ * usuario decide. Es el mismo camino que ya usa Tictac.
+ */
+fun decidirMotor(pedido: String, real: String?): DecisionDeMotor = when {
+    // El del sistema siempre sirve: es el que el teléfono tenga puesto.
+    pedido.isBlank() -> DecisionDeMotor(guardar = true, avisar = false)
+    // No se pudo saber con cuál contestó: se acepta sin avisar de más.
+    real == null -> DecisionDeMotor(guardar = true, avisar = false)
+    real == pedido -> DecisionDeMotor(guardar = true, avisar = false)
+    else -> DecisionDeMotor(guardar = false, avisar = true)
+}
+
+/** El aviso, con el hecho y sin adornos: qué pidió, qué contestó y qué pasará. */
+fun avisoDeMotor(nombrePedido: String, nombreReal: String): String =
+    "El teléfono no deja que otras apps usen las voces de $nombrePedido. " +
+        "Si continúa, Aviso usará las de $nombreReal."

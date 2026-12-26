@@ -5,9 +5,8 @@ Pensada primero para lectores de pantalla, y usable por quien ve.
 
 Es una app personal. No está en ninguna tienda.
 
-**Esta primera versión solo anuncia llamadas.** La parte de leer notificaciones
-todavía no está: primero se comprueba que leer la pantalla de la llamada
-funcione en el teléfono, y si no funciona el proyecto se detiene ahí.
+Primero anunció llamadas, y desde la 0.1.12 también lee las notificaciones en voz
+alta. Las dos partes se prenden y se apagan por separado.
 
 ## Cómo sabe quién llama
 
@@ -31,6 +30,23 @@ Riesgo, dicho claro: depende de la pantalla de llamadas del teléfono. Si el
 fabricante la cambia, puede dejar de leer bien. Es la misma razón por la que
 TalkBack quitó su opción de anunciar llamadas hace años.
 
+## Cómo lee las notificaciones
+
+Con un servicio de escucha de notificaciones, el mismo mecanismo que usan las
+apps que leen el correo en voz alta. El acceso no es un permiso: lo da el usuario
+a mano en Ajustes, y sin él el sistema no conecta el servicio. La app comprueba
+si está dado y lleva a la pantalla donde se da.
+
+El manifiesto le pide al sistema que no le entregue las notificaciones en curso
+(música, descargas) ni las silenciosas, y aun así se vuelven a filtrar: el filtro
+del sistema es la primera puerta, no la única. También se ignoran los resúmenes
+de grupo, que repiten lo que ya dijeron sus notificaciones hijas.
+
+De una conversación se dice **solo el mensaje nuevo**, no la conversación
+completa: se recuerda, por notificación, hasta qué hora se dijo, y la próxima vez
+se cuenta lo que sigue. Si llegaron varios de un tirón, se dice cuántos y el
+último.
+
 ## Qué hace
 
 - **Activo**: enciende o apaga todo.
@@ -44,15 +60,6 @@ TalkBack quitó su opción de anunciar llamadas hace años.
     nombre de verdad, se anuncia solo el número.
   - **Repeticiones**: una cantidad de veces, o hasta que termine el tono.
   - **Probar la voz**: dice un ejemplo sin esperar a que alguien llame.
-  - **Motor de voz**: no se elige; se usa el del teléfono, el mismo que el lector
-    de pantalla, y la app dice cuál responde de verdad.
-  - **Voz**: abre la lista de voces del motor, en español primero, sin las que no
-    están descargadas ni las que piden internet.
-  - **Velocidad** y **Tono**: de lenta a rapidísima y de muy grave a muy agudo,
-    con lo normal en el centro.
-  - **Canal de audio**: Notificaciones, Timbre, Multimedia o Alarma. Cada uno
-    tiene su propio volumen, y la app dice cuál se calla en vibración o silencio.
-  - **Restablecer la voz**: vuelve todo a la voz del teléfono.
   - **Permiso de accesibilidad**: abre la pantalla del sistema.
   - **Permiso de teléfono**: lo pide. Sirve para saber cuándo suena el teléfono,
     no leer la pantalla cuando no hay llamada, y repetir el aviso hasta que
@@ -75,6 +82,44 @@ TalkBack quitó su opción de anunciar llamadas hace años.
     El texto guardado tiene un tope de 900 caracteres; si se pasa, termina en
     `[cortado]` para que se sepa que falta lo de abajo y no parezca que la app no
     vio nada.
+- **Voz**: apartado propio, porque la voz es de toda la app y no solo de las
+  llamadas.
+  - **Motor de voz**: abre la lista de motores de voz del teléfono, con "El del
+    sistema" primero. Antes de darlo por bueno se le pregunta al teléfono con
+    cuál contestó: en un Samsung, pedir el motor de Samsung contesta Google,
+    porque Samsung solo presta sus voces a sus propias apps, y entonces se avisa
+    y se deja decidir.
+  - **Voz**: abre la lista de voces del motor, en español primero, sin las que no
+    están descargadas ni las que piden internet.
+  - **Velocidad** y **Tono**: de lenta a rapidísima y de muy grave a muy agudo,
+    con lo normal en el centro.
+  - **Canal de audio**: Notificaciones, Timbre, Multimedia o Alarma. Cada uno
+    tiene su propio volumen, y la app dice cuál se calla en vibración o silencio.
+    Es el mismo canal para las llamadas y para las notificaciones; el de
+    notificaciones es el que ya respeta el silencio y el No molestar.
+  - **Probar la voz**: dice un ejemplo sin esperar a que alguien llame.
+  - **Restablecer la voz**: vuelve todo a la voz del teléfono.
+  - Es la misma voz para las llamadas y para las notificaciones, salvo que se
+    elija una aparte en el apartado Notificaciones.
+- **Notificaciones**: apartado propio, separado de Llamadas.
+  - **Acceso a notificaciones**: dice si el teléfono ya lo dio, y abre la
+    pantalla del sistema donde se da.
+  - **Avisar de las notificaciones**: interruptor aparte del de llamadas.
+  - **Cuándo hablar**: siempre, solo con la pantalla apagada, o solo con la
+    pantalla apagada y sin llamada en curso (por defecto).
+  - **Aplicaciones que avisan**: un renglón por app, con su casilla. Todas vienen
+    marcadas y se desmarca la que no se quiera oír. Solo aparecen las apps que
+    alguna vez mandaron una notificación, la última primero, para que la lista no
+    sea la lista entera del teléfono. El orden se congela al abrir la pantalla:
+    si se reordenara sola, un mensaje que llega movería los renglones bajo el
+    dedo. Al final, **Ver todas las aplicaciones**, para marcar una que todavía
+    no ha mandado nada. Una app desinstalada no deja renglón fantasma.
+  - **Voz**: por defecto **la misma del apartado Voz**. Al tocarla se puede elegir
+    una voz propia solo para las notificaciones, con su motor, su voz, su
+    velocidad y su tono. Si el motor elegido desaparece del teléfono, cae a la voz
+    compartida en vez de quedarse mudo, y lo dice en el renglón.
+  - **Última notificación**: lo último que dijo, con su hora, y el motivo por el
+    que no dijo la última que no dijo. Se puede borrar.
 - **Menú**: el interruptor **Aviso** (activado o desactivado, dicho al abrirlo y
   al tocarlo), y **Acerca de**. El interruptor vive aquí y no en la pantalla
   principal, porque se toca poco; la pantalla principal avisa si está apagado.
@@ -99,10 +144,19 @@ TalkBack quitó su opción de anunciar llamadas hace años.
 - Leer varias veces no guarda varias copias: del texto de la pantalla se guarda
   la última lectura que sirvió, y de las demás solo la hora, la ventana y si
   había número y nombre. Nada sale del teléfono.
+- De las notificaciones se guarda la lista de apps que alguna vez avisaron (solo
+  el paquete y la hora), las apps desmarcadas, y una huella del último texto
+  dicho para no repetirlo. Del texto de una notificación solo se guarda lo último
+  que se dijo en voz alta, y se borra desde la misma pantalla. Lo que no se dijo
+  no guarda su contenido: solo el motivo y el nombre de la app.
 - Todo se queda en el teléfono: la app no tiene permiso de internet.
-- **Pendiente antes de compartirla con más gente:** el texto crudo viene
-  encendido por defecto en esta versión, porque hace falta para probarla. Antes
-  de repartirla, el valor por defecto pasa a apagado.
+- **Pendientes antes de compartirla con más gente:**
+  - El texto crudo viene encendido por defecto en esta versión, porque hace falta
+    para probarla. Antes de repartirla, el valor por defecto pasa a apagado.
+  - El permiso de contactos se queda declarado mientras la app sea de uso
+    personal. Para distribuirla hay que quitarlo del manifiesto y dejar solo el
+    nombre que traiga la pantalla, porque José no lo va a conceder y una app que
+    pide un permiso que no usa asusta a cualquiera.
 
 ## Cómo se instala
 
@@ -126,11 +180,16 @@ Después hay que darle dos permisos, en este orden:
 3. **Contactos** (opcional): para buscar en la agenda el nombre del número que
    llama. Sin él la app sigue funcionando: dice el nombre si la pantalla lo trae
    y, si no, dice el número.
+4. **Acceso a notificaciones** (solo si se quieren oír las notificaciones): está
+   en el apartado Notificaciones de la app, con un renglón que abre la pantalla
+   del sistema. Ahí se busca **Aviso** y se enciende.
 
 ## Documentos del proyecto
 
 - `docs/renglones.md`: la forma de los renglones que muestran un valor y cambian
   al tocarlos, y el plan C cuando uno se resiste.
+- `docs/notificaciones.md`: cómo se leen las notificaciones, qué se puede leer y
+  qué no, los problemas conocidos y las etapas.
 - `docs/voz-y-notificaciones.md`: el plan para elegir la voz y para leer
   notificaciones, con las opciones y sus contras.
 

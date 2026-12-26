@@ -1,6 +1,7 @@
 package com.joseflores.aviso
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -23,7 +24,76 @@ object Motor {
     /** Una voz para la lista: su identificador y cómo se lee. */
     data class OpcionDeVoz(val id: String, val etiqueta: String)
 
-    /** El nombre del motor que de verdad responde, para el renglón informativo. */
+    /** Un motor para la lista: su paquete y su nombre visible. */
+    data class OpcionDeMotor(val paquete: String, val etiqueta: String)
+
+    /** El paquete del motor de Google: el que responde en los Samsung. */
+    const val MOTOR_DE_GOOGLE = "com.google.android.tts"
+
+    /**
+     * Los motores de voz instalados, con "El del sistema" primero.
+     *
+     * Es el mismo camino que usa Tictac: preguntarle al teléfono qué servicios
+     * de voz hay, en vez de suponer. El del sistema es el que el teléfono tenga
+     * puesto, que es el que usa el lector de pantalla.
+     */
+    fun motores(contexto: Context): List<OpcionDeMotor> {
+        val salida = ArrayList<OpcionDeMotor>()
+        salida.add(OpcionDeMotor("", "El del sistema"))
+        val gestor = contexto.packageManager
+        val intencion = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        val servicios = runCatching { gestor.queryIntentServices(intencion, 0) }
+            .getOrDefault(emptyList())
+        val instalados = servicios.mapNotNull { servicio ->
+            val paquete = servicio.serviceInfo?.packageName ?: return@mapNotNull null
+            val nombre = runCatching { servicio.loadLabel(gestor).toString() }
+                .getOrDefault(paquete)
+            OpcionDeMotor(paquete, nombre)
+        }.distinctBy { it.paquete }.sortedBy { it.etiqueta.lowercase() }
+        salida.addAll(instalados)
+        return salida
+    }
+
+    /** El nombre visible de un motor por su paquete, o el paquete si no está. */
+    fun nombreDeMotor(contexto: Context, paquete: String): String {
+        if (paquete.isBlank()) return "el del sistema"
+        return motores(contexto).firstOrNull { it.paquete == paquete }?.etiqueta ?: paquete
+    }
+
+    /**
+     * Con qué motor contesta de verdad el teléfono cuando se le pide [motor].
+     *
+     * Devuelve el paquete del motor que responde, o null si no se pudo saber.
+     * En un Samsung, pedir el motor de Samsung contesta Google, porque Samsung
+     * solo presta sus voces a sus propias apps.
+     */
+    fun motorQueResponde(contexto: Context, motor: String, al: (String?) -> Unit) {
+        abrir(contexto, motor) { instancia ->
+            val real = instancia?.let { paqueteQueResponde(it) }
+            if (real != null) {
+                al(real)
+            } else {
+                val aqui = runCatching { instancia?.voices.orEmpty().map { it.name }.toSet() }
+                    .getOrDefault(emptySet())
+                compararConGoogle(contexto, aqui, al)
+            }
+        }
+    }
+
+    /** Respaldo: si contesta el mismo juego de voces que Google, es Google. */
+    private fun compararConGoogle(contexto: Context, aqui: Set<String>, al: (String?) -> Unit) {
+        if (aqui.isEmpty()) {
+            al(null)
+            return
+        }
+        abrir(contexto, MOTOR_DE_GOOGLE) { instancia ->
+            val alla = runCatching { instancia?.voices.orEmpty().map { it.name }.toSet() }
+                .getOrDefault(emptySet())
+            al(if (alla.isNotEmpty() && alla == aqui) MOTOR_DE_GOOGLE else null)
+        }
+    }
+
+    /** El nombre del motor que de verdad responde, para el renglón. */
     fun nombreDelMotor(contexto: Context, motor: String, al: (String) -> Unit) {
         abrir(contexto, motor) { instancia ->
             val paquete = instancia?.let { paqueteQueResponde(it) } ?: motor

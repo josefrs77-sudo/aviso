@@ -31,7 +31,11 @@ class ServicioVoz : Service() {
         } else {
             startForeground(ID, notificacion)
         }
-        Voz.iniciar(this, AlmacenAjustes(this).leer())
+        val ajustes = AlmacenAjustes(this).leer()
+        Voz.iniciar(this, ajustes)
+        // Si José eligió una voz propia para los avisos, se abre de una vez: así
+        // la primera notificación no espera a que abra el motor.
+        Voz.iniciarAvisos(this, ajustes)
         return START_STICKY
     }
 
@@ -58,7 +62,7 @@ class ServicioVoz : Service() {
     private fun construirNotificacion(): Notification =
         Notification.Builder(this, CANAL)
             .setContentTitle("Aviso activo")
-            .setContentText("Dice quién llama mientras suena el teléfono.")
+            .setContentText("Dice quién llama y lee las notificaciones.")
             .setSmallIcon(android.R.drawable.ic_menu_call)
             .setOngoing(true)
             .build()

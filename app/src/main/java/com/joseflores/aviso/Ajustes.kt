@@ -41,7 +41,27 @@ data class Ajustes(
     // una, y los últimos cambios de estado de llamada.
     val lecturas: String = "",
     val transiciones: String = "",
-    val servicioConectado: Long = 0L
+    val servicioConectado: Long = 0L,
+    // Las notificaciones: el interruptor propio, cuándo hablar, las apps que
+    // alguna vez avisaron, las que él desmarcó, y lo último que se dijo.
+    val avisosActivos: Boolean = false,
+    val cuandoHablar: Int = CUANDO_PANTALLA_APAGADA_SIN_LLAMADA,
+    val appsVistas: String = "",
+    val appsSinAviso: String = "",
+    val memoriaAvisos: String = "",
+    val ultimaNotificacion: String = "",
+    val ultimaNotificacionHora: Long = 0L,
+    val motivoNotificacion: String = "",
+    // La voz de las notificaciones: por defecto es la misma de Llamadas. Si se
+    // elige una propia, estos cuatro valores mandan solo en los avisos.
+    val vozPropia: Boolean = false,
+    val motorAvisos: String = "",
+    val vozAvisos: String = "",
+    val velocidadAvisos: Int = 50,
+    val tonoAvisos: Int = 50,
+    // Desde cuándo está conectado el servicio de notificaciones, para el
+    // diagnóstico. Se separa del de accesibilidad: son dos cosas distintas.
+    val servicioNotificaciones: Long = 0L
 )
 
 /** Guarda y lee los ajustes en el teléfono. */
@@ -78,7 +98,24 @@ class AlmacenAjustes(context: Context) {
         motivoDescarte = preferencias.getString("motivoDescarte", "") ?: "",
         lecturas = preferencias.getString("lecturas", "") ?: "",
         transiciones = preferencias.getString("transiciones", "") ?: "",
-        servicioConectado = preferencias.getLong("servicioConectado", 0L)
+        servicioConectado = preferencias.getLong("servicioConectado", 0L),
+        avisosActivos = preferencias.getBoolean("avisosActivos", false),
+        cuandoHablar = preferencias.getInt(
+            "cuandoHablar",
+            CUANDO_PANTALLA_APAGADA_SIN_LLAMADA
+        ),
+        appsVistas = preferencias.getString("appsVistas", "") ?: "",
+        appsSinAviso = preferencias.getString("appsSinAviso", "") ?: "",
+        memoriaAvisos = preferencias.getString("memoriaAvisos", "") ?: "",
+        ultimaNotificacion = preferencias.getString("ultimaNotificacion", "") ?: "",
+        ultimaNotificacionHora = preferencias.getLong("ultimaNotificacionHora", 0L),
+        motivoNotificacion = preferencias.getString("motivoNotificacion", "") ?: "",
+        vozPropia = preferencias.getBoolean("vozPropia", false),
+        motorAvisos = preferencias.getString("motorAvisos", "") ?: "",
+        vozAvisos = preferencias.getString("vozAvisos", "") ?: "",
+        velocidadAvisos = preferencias.getInt("velocidadAvisos", 50),
+        tonoAvisos = preferencias.getInt("tonoAvisos", 50),
+        servicioNotificaciones = preferencias.getLong("servicioNotificaciones", 0L)
     )
 
     /**
@@ -243,6 +280,106 @@ class AlmacenAjustes(context: Context) {
     fun guardarRepeticiones(cuantas: Int) {
         preferencias.edit()
             .putInt("ultimasRepeticiones", cuantas)
+            .apply()
+    }
+
+    // ------------------------------------------------------- notificaciones ---
+
+    fun guardarAvisosActivos(valor: Boolean) {
+        preferencias.edit().putBoolean("avisosActivos", valor).apply()
+    }
+
+    fun guardarCuandoHablar(valor: Int) {
+        preferencias.edit().putInt("cuandoHablar", valor).apply()
+    }
+
+    fun guardarAppsVistas(valor: String) {
+        preferencias.edit().putString("appsVistas", valor).apply()
+    }
+
+    /**
+     * Apunta que [paquete] avisó a esta hora. Se guarda aunque la app esté
+     * desmarcada: el renglón tiene que seguir ahí para poder volver a marcarlo.
+     */
+    fun guardarAppVista(paquete: String, hora: Long) {
+        if (paquete.isBlank()) return
+        val vistas = leerAppsVistas(preferencias.getString("appsVistas", "") ?: "").toMutableMap()
+        vistas[paquete] = hora
+        preferencias.edit().putString("appsVistas", escribirAppsVistas(vistas)).apply()
+    }
+
+    fun guardarAppsSinAviso(valor: String) {
+        preferencias.edit().putString("appsSinAviso", valor).apply()
+    }
+
+    /** Marca o desmarca una app. Desmarcada quiere decir que no se avisa de ella. */
+    fun guardarSinAviso(paquete: String, sinAviso: Boolean) {
+        if (paquete.isBlank()) return
+        val cuales = leerSilenciadas(preferencias.getString("appsSinAviso", "") ?: "").toMutableSet()
+        if (sinAviso) cuales.add(paquete) else cuales.remove(paquete)
+        preferencias.edit().putString("appsSinAviso", escribirSilenciadas(cuales)).apply()
+    }
+
+    fun guardarMemoriaAvisos(valor: String) {
+        preferencias.edit().putString("memoriaAvisos", valor).apply()
+    }
+
+    /** Lo último que se dijo, para que en la pantalla se vea que sí funciona. */
+    fun guardarUltimaNotificacion(texto: String) {
+        preferencias.edit()
+            .putString("ultimaNotificacion", texto.take(400))
+            .putLong("ultimaNotificacionHora", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Por qué no se dijo la última notificación. Nunca guarda su contenido. */
+    fun guardarMotivoNotificacion(motivo: String) {
+        val hora = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        preferencias.edit()
+            .putString("motivoNotificacion", "$hora $motivo")
+            .apply()
+    }
+
+    // ------------------------------------------------- voz de los avisos ---
+
+    fun guardarVozPropia(valor: Boolean) {
+        preferencias.edit().putBoolean("vozPropia", valor).apply()
+    }
+
+    fun guardarMotorAvisos(valor: String) {
+        preferencias.edit().putString("motorAvisos", valor).apply()
+    }
+
+    fun guardarVozAvisos(valor: String) {
+        preferencias.edit().putString("vozAvisos", valor).apply()
+    }
+
+    fun guardarVelocidadAvisos(valor: Int) {
+        preferencias.edit().putInt("velocidadAvisos", valor).apply()
+    }
+
+    fun guardarTonoAvisos(valor: Int) {
+        preferencias.edit().putInt("tonoAvisos", valor).apply()
+    }
+
+    fun guardarServicioNotificaciones() {
+        preferencias.edit()
+            .putLong("servicioNotificaciones", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun borrarServicioNotificaciones() {
+        preferencias.edit().putLong("servicioNotificaciones", 0L).apply()
+    }
+
+    /** Borra lo último que se dijo y lo que se recuerda de cada notificación. */
+    fun borrarNotificaciones() {
+        preferencias.edit()
+            .putString("ultimaNotificacion", "")
+            .putLong("ultimaNotificacionHora", 0L)
+            .putString("memoriaAvisos", "")
+            .putString("motivoNotificacion", "")
             .apply()
     }
 }
