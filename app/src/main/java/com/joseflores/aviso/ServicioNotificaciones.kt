@@ -104,7 +104,6 @@ class ServicioNotificaciones : NotificationListenerService() {
      * hora. Es lo que permite decir "WhatsApp, Juan: ¿vienes?" y, sobre todo,
      * decir solo el mensaje nuevo.
      */
-    @Suppress("DEPRECATION")
     private fun mensajesDe(n: Notification): List<MensajeDeNotificacion> {
         val estilo = runCatching {
             NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
@@ -112,13 +111,22 @@ class ServicioNotificaciones : NotificationListenerService() {
         return runCatching {
             estilo.messages.map { m ->
                 MensajeDeNotificacion(
-                    remitente = (m.senderPerson?.name ?: m.sender)?.toString().orEmpty(),
+                    remitente = nombreDelRemitente(m),
                     texto = m.text?.toString().orEmpty(),
                     hora = m.timestamp
                 )
             }
         }.getOrDefault(emptyList())
     }
+
+    /**
+     * El nombre de quien manda el mensaje. Se usa `sender`, que es lo que trae
+     * la librería en todas sus versiones: si un día falta, el aviso sale sin
+     * nombre y se sigue oyendo el mensaje.
+     */
+    @Suppress("DEPRECATION")
+    private fun nombreDelRemitente(m: NotificationCompat.MessagingStyle.Message): String =
+        m.sender?.toString().orEmpty()
 
     private fun nombreDeApp(paquete: String): String = runCatching {
         val pm = packageManager

@@ -78,7 +78,7 @@ const val MOTIVO_SILENCIADA = "la app está desmarcada"
 const val MOTIVO_APAGADO = "los avisos están apagados"
 const val MOTIVO_PANTALLA = "la pantalla está encendida"
 const val MOTIVO_LLAMADA = "hay una llamada en curso"
-const val MOTIVO_SIN_TEXTO = "no trae nada que decir"
+const val MOTIVO_NADA_QUE_DECIR = "no trae nada que decir"
 const val MOTIVO_YA_DICHA = "ya se había dicho"
 const val MOTIVO_DICHA = "dicha"
 
@@ -125,7 +125,7 @@ fun decidirAviso(
         textoDeAviso(entrada)
     }
 
-    if (texto.isBlank()) return no(MOTIVO_SIN_TEXTO)
+    if (texto.isBlank()) return no(MOTIVO_NADA_QUE_DECIR)
     return DecisionDeNotificacion(true, texto, MOTIVO_DICHA, recuerdo)
 }
 
@@ -263,10 +263,15 @@ fun leerMemoria(texto: String): Map<String, Recuerdo> {
 /** Cuántas claves se recuerdan. Las viejas se van solas. */
 const val TOPE_MEMORIA = 80
 
-fun escribirMemoria(mapa: Map<String, Recuerdo>): String =
-    mapa.entries.takeLast(TOPE_MEMORIA).joinToString("\n") {
-        "${it.key}\t${it.value.ultimaHora}\t${it.value.cuantos}\t${it.value.huella}"
+fun escribirMemoria(mapa: Map<String, Recuerdo>): String {
+    val lineas = ArrayList<String>()
+    for (par in mapa.entries.takeLast(TOPE_MEMORIA)) {
+        val recuerdo = par.value
+        lineas.add(par.key + "\t" + recuerdo.ultimaHora + "\t" + recuerdo.cuantos +
+            "\t" + recuerdo.huella)
     }
+    return lineas.joinToString("\n")
+}
 
 /**
  * El orden de la lista de apps: la que avisó más recientemente arriba. Las que

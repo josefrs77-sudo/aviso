@@ -155,7 +155,7 @@ class NotificacionesTest {
     fun unaNotificacionSinNadaQueDecirNoHabla() {
         val d = mensaje(deGmail(titulo = "", texto = ""))
         assertFalse(d.avisar)
-        assertEquals(MOTIVO_SIN_TEXTO, d.motivo)
+        assertEquals(MOTIVO_NADA_QUE_DECIR, d.motivo)
     }
 
     @Test
