@@ -43,9 +43,17 @@ del sistema es la primera puerta, no la única. También se ignoran los resúmen
 de grupo, que repiten lo que ya dijeron sus notificaciones hijas.
 
 De una conversación se dice **solo el mensaje nuevo**, no la conversación
-completa: se recuerda, por notificación, hasta qué hora se dijo, y la próxima vez
-se cuenta lo que sigue. Si llegaron varios de un tirón, se dice cuántos y el
-último.
+completa, y se decide **por contenido**: se guarda quién dijo qué fue lo último
+que se dijo, y la próxima vez se busca ese mensaje en la lista; lo que va después
+es lo nuevo. Comparar horas no sirve, porque WhatsApp republica la notificación
+con las horas renovadas aunque no haya llegado nada. Si llegaron varios de un
+tirón, se dice cuántos y el último.
+
+En un **grupo** se dice el grupo y quién escribió: "WhatsApp, grupo Familia,
+Carlos: nos vemos el domingo". El título de la notificación es lo que distingue un
+grupo de un chat de uno a uno; si el título es el mismo nombre del remitente (un
+chat de uno a uno) o el nombre de la app, no se dice "grupo". Si quien escribe no
+está en la agenda, el número se dice en pares, igual que en las llamadas.
 
 ## Qué hace
 
@@ -118,8 +126,16 @@ se cuenta lo que sigue. Si llegaron varios de un tirón, se dice cuántos y el
     una voz propia solo para las notificaciones, con su motor, su voz, su
     velocidad y su tono. Si el motor elegido desaparece del teléfono, cae a la voz
     compartida en vez de quedarse mudo, y lo dice en el renglón.
+  - **Guardar historial de notificaciones**: viene **apagado de fábrica**. Al
+    encenderlo se guardan las últimas 24 horas de avisos, hasta 100, para poder
+    consultarlos después. Nunca se guardan códigos de verificación. Al apagarlo se
+    borra lo guardado, y avisa antes de hacerlo.
+  - **Historial**: pantalla propia, de la más nueva a la más vieja, un renglón por
+    notificación con su hora y lo que se dijo. Se puede **borrar todo** o **borrar
+    las de una aplicación**, las dos con confirmación. Los renglones no son
+    botones: se recorren con el lector y no hacen nada al tocarlos.
   - **Última notificación**: lo último que dijo, con su hora, y el motivo por el
-    que no dijo la última que no dijo. Se puede borrar.
+    que no dijo la última que no dijo. Sale del historial.
 - **Menú**: el interruptor **Aviso** (activado o desactivado, dicho al abrirlo y
   al tocarlo), y **Acerca de**. El interruptor vive aquí y no en la pantalla
   principal, porque se toca poco; la pantalla principal avisa si está apagado.
@@ -145,11 +161,17 @@ se cuenta lo que sigue. Si llegaron varios de un tirón, se dice cuántos y el
   la última lectura que sirvió, y de las demás solo la hora, la ventana y si
   había número y nombre. Nada sale del teléfono.
 - De las notificaciones se guarda la lista de apps que alguna vez avisaron (solo
-  el paquete y la hora), las apps desmarcadas, y una huella del último texto
-  dicho para no repetirlo. Del texto de una notificación solo se guarda lo último
-  que se dijo en voz alta, y se borra desde la misma pantalla. Lo que no se dijo
-  no guarda su contenido: solo el motivo y el nombre de la app.
-- Todo se queda en el teléfono: la app no tiene permiso de internet.
+  el paquete y la hora), las apps desmarcadas, y una huella del último texto dicho
+  para no repetirlo. Para reconocer una conversación se guarda una huella del
+  título, no el nombre del contacto ni del grupo.
+- Del texto de una notificación **solo se guarda lo que la app alcanzó a decir**, y
+  solo si el historial está encendido: dura 24 horas, hay 100 como mucho, y se
+  borra desde su pantalla. Lo que no se dijo no guarda su contenido: solo el motivo
+  y el nombre de la app. Los códigos de verificación no se guardan nunca, ni se
+  muestran.
+- Todo se queda en el teléfono: la app no tiene permiso de internet, y el respaldo
+  del sistema está cerrado por los dos caminos (copia en la nube y traspaso a otro
+  teléfono) con `allowBackup="false"` y las reglas de `res/xml`.
 - **Pendientes antes de compartirla con más gente:**
   - El texto crudo viene encendido por defecto en esta versión, porque hace falta
     para probarla. Antes de repartirla, el valor por defecto pasa a apagado.

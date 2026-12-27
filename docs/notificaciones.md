@@ -236,3 +236,48 @@ quiere.
 - Si con la pantalla apagada Samsung entrega las notificaciones al listener.
 - Si la optimización de batería de Samsung corta el servicio.
 - Si el aviso se oye con el canal elegido y no pisa al lector de pantalla.
+
+## 7. El historial de notificaciones (0.1.14)
+
+José lo pidió: "que se guarden las últimas notificaciones, ya sea un número o un
+día o dos de notificaciones, para que cualquiera que entre a la aplicación las
+pueda checar en un menú".
+
+Lo que se hizo, y por qué:
+
+- **Apagado de fábrica.** Lo aclaró él: "yo creí que iba a venir apagado de fábrica
+  y me parece lo mejor que el usuario lo prenda si quiere". Es también lo que hace
+  el historial de notificaciones del propio Android, y lo que pide OWASP: acceso a
+  datos sensibles con consentimiento (MASVS-PRIVACY-1).
+- **24 horas y 100 como tope**, lo que se cumpla primero. Un día es lo que guarda
+  Android (AOSP: "The default notification history retention period is 24 hours");
+  el tope evita que un día de grupo deje cientos de renglones que nadie recorre con
+  el lector.
+- **Solo se guarda lo que se dijo.** Si la app no anunció la notificación (pantalla
+  encendida, app silenciada, avisos apagados), no hay nada en el historial. Así el
+  historial no se vuelve un registro de todo lo que pasó por el teléfono.
+- **Nunca códigos de verificación.** Dos filtros: un número de 4 a 8 dígitos él solo
+  (también como cuerpo del mensaje), o la palabra código junto a dígitos. Si el
+  sistema ya los tapa (Android 15 en adelante), tampoco se guardan.
+- **Se guarda la frase entera que se dijo**, recortada a 200 caracteres, no los
+  pedazos: el historial tiene que decir lo mismo que se oyó.
+- **Dos maneras de borrar**: todo, o solo las de una aplicación. Las dos avisan
+  antes. No hay borrado de uno en uno: duplicaría los renglones y pondría un botón
+  de borrar al lado de cada mensaje, justo donde se recorre con el lector.
+- **Al apagarlo se borra lo guardado**, como en Android, y la ventana lo dice.
+
+Los renglones de la lista no son botones y no hablan solos: se recorren con el
+lector, uno por notificación, y cada uno se lee una vez.
+
+## 8. Lo que dice la documentación sobre guardar notificaciones
+
+- MASTG-KNOW-0054 (OWASP): "notifications should never be considered private...
+  any application running with a NotificationListenerService can listen for these
+  notifications to receive them in full". O sea: lo que llega por aquí ya no es
+  privado en el teléfono; la copia que haga la app sí es responsabilidad suya.
+- MASVS-STORAGE-2: hay que evitar fugas por efectos secundarios, y nombra los
+  respaldos. Por eso `allowBackup="false"` más las reglas de extracción.
+- MASVS-PRIVACY-1: pedir solo el acceso que la función necesita, con consentimiento
+  informado. De ahí que el historial venga apagado.
+- Android 15 tapa los códigos de un solo uso a las apps no confiables que escuchan
+  notificaciones, pero no se depende de eso: la app filtra igual.

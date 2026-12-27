@@ -200,10 +200,79 @@ class NotificacionesTest {
     }
 
     @Test
-    fun laClaveDeLaConversacionJuntaAppYTitulo() {
+    fun laClaveDeLaConversacionJuntaAppYUnaHuellaDelTitulo() {
         val entrada = deWhatsApp()
-        assertEquals("conv|com.whatsapp|Juan", claveDeConversacion(entrada))
+        val clave = claveDeConversacion(entrada)
+        assertTrue(clave.startsWith("conv|com.whatsapp|"))
+        // El nombre no queda escrito: solo su huella.
+        assertFalse(clave.contains("Juan"))
         assertEquals("", claveDeConversacion(entrada.copy(titulo = "")))
+        // Y la misma conversación da siempre la misma clave.
+        assertEquals(clave, claveDeConversacion(entrada.copy(clave = "otra|clave")))
+    }
+
+    @Test
+    fun enUnGrupoSeDiceElGrupoYQuienEscribio() {
+        val d = mensaje(
+            deWhatsApp(
+                titulo = "Familia",
+                mensajes = listOf(MensajeDeNotificacion("Carlos", "nos vemos el domingo", 1_000L))
+            )
+        )
+        assertEquals("WhatsApp, grupo Familia, Carlos: nos vemos el domingo", d.texto)
+    }
+
+    @Test
+    fun enUnGrupoConVariosSeDiceElGrupoYElUltimoDeQuien() {
+        val d = mensaje(
+            deWhatsApp(
+                titulo = "Familia",
+                mensajes = listOf(
+                    MensajeDeNotificacion("Carlos", "uno", 1_000L),
+                    MensajeDeNotificacion("Ana", "dos", 2_000L),
+                    MensajeDeNotificacion("Carlos", "tres", 3_000L)
+                )
+            )
+        )
+        assertEquals("WhatsApp, grupo Familia: 3 mensajes, el último de Carlos: tres", d.texto)
+    }
+
+    @Test
+    fun enUnoAUnoNoSeDiceGrupo() {
+        // WhatsApp pone el nombre del contacto en el título y también como
+        // remitente: ahí no hay grupo que anunciar.
+        val d = mensaje(deWhatsApp(titulo = "Juan"))
+        assertEquals("WhatsApp, Juan: ¿vienes?", d.texto)
+    }
+
+    @Test
+    fun siElTituloEsElNombreDeLaAppNoSeDiceGrupo() {
+        val d = mensaje(deWhatsApp(titulo = "WhatsApp", mensajes = listOf(MensajeDeNotificacion("Juan", "hola", 1L))))
+        assertEquals("WhatsApp, Juan: hola", d.texto)
+    }
+
+    @Test
+    fun elRemitenteQueEsNumeroSeDiceEnPares() {
+        val d = mensaje(
+            deWhatsApp(
+                titulo = "Familia",
+                mensajes = listOf(
+                    MensajeDeNotificacion("+528721202357", "hola", 1_000L)
+                )
+            )
+        )
+        assertEquals("WhatsApp, grupo Familia, +52 87 21 20 23 57: hola", d.texto)
+    }
+
+    @Test
+    fun elRemitenteQueEsNumeroEnUnoAUnoTambienVaEnPares() {
+        val d = mensaje(
+            deWhatsApp(
+                titulo = "8721202357",
+                mensajes = listOf(MensajeDeNotificacion("8721202357", "hola", 1_000L))
+            )
+        )
+        assertEquals("WhatsApp, 87 21 20 23 57: hola", d.texto)
     }
 
     @Test

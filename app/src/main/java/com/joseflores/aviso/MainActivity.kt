@@ -41,6 +41,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -58,7 +60,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val VERSION = "0.1.13"
+const val VERSION = "0.1.14"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {
@@ -112,6 +114,8 @@ sealed interface Pantalla {
     data object Voces : Pantalla
     data object Motores : Pantalla
     data object Acerca : Pantalla
+    data object Historial : Pantalla
+    data object HistorialPorApp : Pantalla
 }
 
 @Composable
@@ -159,6 +163,10 @@ fun AppAviso(estado: MutableState<Ajustes>, almacen: AlmacenAjustes) {
                 Pantalla.VozAvisos ->
                     PantallaVozAvisos(estado, almacen, contexto, abrirVoz) { pantalla = it }
                 Pantalla.Acerca -> PantallaAcerca()
+                Pantalla.Historial ->
+                    PantallaHistorial(estado, almacen) { pantalla = it }
+                Pantalla.HistorialPorApp ->
+                    PantallaHistorialPorApp(estado, almacen) { pantalla = it }
             }
         }
     }
@@ -1151,6 +1159,65 @@ fun PantallaNotificaciones(
     Spacer(Modifier.height(16.dp))
 
     Text(
+        text = "Historial",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+    var apagarHistorial by remember { mutableStateOf(false) }
+    FilaConValor(
+        "Guardar historial de notificaciones",
+        if (ajustes.historialActivo) "Sí, un día" else "No"
+    ) {
+        if (ajustes.historialActivo) {
+            // Apagarlo borra lo guardado, así que primero se avisa.
+            apagarHistorial = true
+            ""
+        } else {
+            almacen.guardarHistorialActivo(true)
+            estado.value = almacen.leer()
+            "Sí, un día"
+        }
+    }
+    Text(
+        text = if (ajustes.historialActivo) {
+            "Se guardan las últimas 24 horas de avisos, hasta 100, para poder consultarlos " +
+                "después. Nunca se guardan códigos de verificación. Al apagarlo se borra lo " +
+                "guardado."
+        } else {
+            "Apagado de fábrica: no se guarda nada de lo que la app dice. Al encenderlo " +
+                "empieza a guardar desde ese momento."
+        },
+        style = MaterialTheme.typography.bodySmall
+    )
+    Fila("Ver el historial") { ir(Pantalla.Historial) }
+    Spacer(Modifier.height(16.dp))
+
+    if (apagarHistorial) {
+        AlertDialog(
+            onDismissRequest = { apagarHistorial = false },
+            title = { Text("Apagar el historial") },
+            text = { Text("Se va a borrar el historial y no se guardará nada más.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    almacen.guardarHistorialActivo(false)
+                    almacen.guardarHistorial("")
+                    estado.value = almacen.leer()
+                    apagarHistorial = false
+                }) { Text("Apagar") }
+            },
+            dismissButton = {
+                val foco = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+                TextButton(
+                    onClick = { apagarHistorial = false },
+                    modifier = Modifier.focusRequester(foco)
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+
+    Text(
         text = "Cuándo hablar",
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.semantics { heading() }
@@ -1263,21 +1330,17 @@ fun PantallaNotificaciones(
         text = textoDeNotificaciones(ultimo),
         style = MaterialTheme.typography.bodyMedium
     )
-    Fila("Borrar lo último") {
-        almacen.borrarNotificaciones()
-        estado.value = almacen.leer()
-    }
 }
 
 /** Lo último que se dijo o no se dijo, para saber que está funcionando. */
 fun textoDeNotificaciones(a: Ajustes): String {
     val partes = ArrayList<String>()
-    if (a.ultimaNotificacion.isBlank()) {
+    val ultimo = leerHistorial(a.historial).firstOrNull()
+    if (ultimo == null) {
         partes.add("Todavía no ha dicho ninguna notificación.")
     } else {
         partes.add(
-            "Lo último que dijo, a las ${horaDe(a.ultimaNotificacionHora)}: " +
-                "${a.ultimaNotificacion}"
+            "Lo último que dijo, a las ${horaDe(ultimo.hora)}: " + ultimo.frase
         )
     }
     if (a.motivoNotificacion.isNotBlank()) {
@@ -1426,4 +1489,174 @@ fun appsConPantallaDeInicio(contexto: Context): List<Pair<String, String>> {
         val etiqueta = runCatching { r.loadLabel(pm).toString() }.getOrDefault(paquete)
         paquete to etiqueta
     }.distinctBy { it.first }.sortedBy { it.second.lowercase() }
+}
+
+/**
+ * El historial de notificaciones: lo que la app alcanzó a decir, de la más nueva
+ * a la más vieja.
+ *
+ * Los renglones no son botones a propósito: recorrer con el lector ya cuesta, y
+ * un botón por renglón sería un toque de más por notificación y una manera de
+ * borrar algo sin querer. Las dos acciones de borrar van arriba, antes de la
+ * lista, y las dos preguntan.
+ */
+@Composable
+fun PantallaHistorial(
+    estado: MutableState<Ajustes>,
+    almacen: AlmacenAjustes,
+    ir: (Pantalla) -> Unit
+) {
+    val ajustes = estado.value
+    val lista = leerHistorial(ajustes.historial)
+    var confirmar by remember { mutableStateOf(false) }
+
+    // Atrás vuelve un nivel, al apartado de Notificaciones, no al menú.
+    BackHandler(enabled = true) { ir(Pantalla.Notificaciones) }
+
+    Text(
+        text = "Historial",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+
+    Text(
+        text = when {
+            !ajustes.historialActivo ->
+                "El historial está apagado: no se guarda nada. Se enciende en el apartado " +
+                    "Notificaciones."
+            lista.isEmpty() ->
+                "Todavía no hay notificaciones guardadas. Se guardan las últimas 24 horas."
+            else -> "Se guardan las últimas 24 horas. Ahora hay ${lista.size} " +
+                (if (lista.size == 1) "notificación." else "notificaciones.")
+        },
+        style = MaterialTheme.typography.bodyMedium
+    )
+    Spacer(Modifier.height(8.dp))
+
+    if (lista.isNotEmpty()) {
+        Fila("Borrar todo") { confirmar = true }
+        Fila("Borrar las de una aplicación") { ir(Pantalla.HistorialPorApp) }
+        Spacer(Modifier.height(8.dp))
+    }
+
+    if (confirmar) {
+        AlertDialog(
+            onDismissRequest = { confirmar = false },
+            title = { Text("Borrar todo el historial") },
+            text = {
+                Text(
+                    "Se borran las ${lista.size} notificaciones guardadas. Esto no se " +
+                        "puede deshacer."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    almacen.guardarHistorial("")
+                    estado.value = almacen.leer()
+                    confirmar = false
+                }) { Text("Eliminar") }
+            },
+            dismissButton = {
+                // El foco arranca en Cancelar, para que un doble toque de más no
+                // borre nada.
+                val foco = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+                TextButton(
+                    onClick = { confirmar = false },
+                    modifier = Modifier.focusRequester(foco)
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+
+    for (a in lista) {
+        Text(
+            text = textoDeUnAviso(a),
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 12.dp)
+        )
+    }
+}
+
+/**
+ * Borrar solo lo de una aplicación. Es el borrado que de verdad se usa: "quita
+ * lo de WhatsApp y déjame lo del banco".
+ */
+@Composable
+fun PantallaHistorialPorApp(
+    estado: MutableState<Ajustes>,
+    almacen: AlmacenAjustes,
+    ir: (Pantalla) -> Unit
+) {
+    val ajustes = estado.value
+    val apps = appsDelHistorial(leerHistorial(ajustes.historial))
+    var borrarPaquete by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = true) { ir(Pantalla.Historial) }
+
+    Text(
+        text = "Borrar las de una aplicación",
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.semantics { heading() }
+    )
+    Spacer(Modifier.height(8.dp))
+
+    Fila("Volver al historial") { ir(Pantalla.Historial) }
+
+    when {
+        apps.isEmpty() -> Text(
+            text = "No hay nada guardado.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        else -> {
+            Text(
+                text = "Se borran solo las de la aplicación que se elija. Las demás se " +
+                    "quedan.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(8.dp))
+            for (a in apps) {
+                Fila(
+                    "${a.app}: ${a.cuantos} " +
+                        (if (a.cuantos == 1) "notificación" else "notificaciones")
+                ) { borrarPaquete = a.paquete }
+            }
+        }
+    }
+
+    val paquete = borrarPaquete
+    if (paquete != null) {
+        val nombre = apps.firstOrNull { it.paquete == paquete }?.app ?: paquete
+        AlertDialog(
+            onDismissRequest = { borrarPaquete = null },
+            title = { Text("Borrar las de $nombre") },
+            text = { Text("Se borran las notificaciones guardadas de $nombre. Las demás se quedan.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    almacen.guardarHistorial(
+                        borrarDelHistorial(
+                            almacen.leer().historial,
+                            paquete,
+                            System.currentTimeMillis()
+                        )
+                    )
+                    estado.value = almacen.leer()
+                    borrarPaquete = null
+                }) { Text("Eliminar") }
+            },
+            dismissButton = {
+                val foco = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+                TextButton(
+                    onClick = { borrarPaquete = null },
+                    modifier = Modifier.focusRequester(foco)
+                ) { Text("Cancelar") }
+            }
+        )
+    }
 }

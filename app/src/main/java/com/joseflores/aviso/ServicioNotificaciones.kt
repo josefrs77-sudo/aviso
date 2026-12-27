@@ -79,7 +79,17 @@ class ServicioNotificaciones : NotificationListenerService() {
 
         if (decision.avisar) {
             Voz.hablarAviso(this, ajustes, decision.texto)
-            almacen.guardarUltimaNotificacion(decision.texto)
+            // Al historial solo va lo que de verdad se dijo: si no se anunció,
+            // no hay nada que consultar después.
+            if (ajustes.historialActivo) {
+                almacen.guardarHistorial(
+                    agregarAlHistorial(
+                        ajustes.historial,
+                        AvisoGuardado(ahora, entrada.paquete, entrada.app, decision.texto),
+                        ahora
+                    )
+                )
+            }
         } else {
             // Del aviso que no se dijo solo se guarda el motivo y la app, nunca
             // su contenido.

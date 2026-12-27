@@ -49,8 +49,12 @@ data class Ajustes(
     val appsVistas: String = "",
     val appsSinAviso: String = "",
     val memoriaAvisos: String = "",
-    val ultimaNotificacion: String = "",
-    val ultimaNotificacionHora: Long = 0L,
+    // El historial: las últimas notificaciones que la app alcanzó a decir, para
+    // poder consultarlas. Viene APAGADO de fábrica, como el historial del propio
+    // Android: el usuario lo enciende si lo quiere. Dura un día, tiene tope, y se
+    // borra desde su propia pantalla.
+    val historialActivo: Boolean = false,
+    val historial: String = "",
     val motivoNotificacion: String = "",
     // La voz de las notificaciones: por defecto es la misma de Llamadas. Si se
     // elige una propia, estos cuatro valores mandan solo en los avisos.
@@ -107,8 +111,8 @@ class AlmacenAjustes(context: Context) {
         appsVistas = preferencias.getString("appsVistas", "") ?: "",
         appsSinAviso = preferencias.getString("appsSinAviso", "") ?: "",
         memoriaAvisos = preferencias.getString("memoriaAvisos", "") ?: "",
-        ultimaNotificacion = preferencias.getString("ultimaNotificacion", "") ?: "",
-        ultimaNotificacionHora = preferencias.getLong("ultimaNotificacionHora", 0L),
+        historialActivo = preferencias.getBoolean("historialActivo", false),
+        historial = preferencias.getString("historial", "") ?: "",
         motivoNotificacion = preferencias.getString("motivoNotificacion", "") ?: "",
         vozPropia = preferencias.getBoolean("vozPropia", false),
         motorAvisos = preferencias.getString("motorAvisos", "") ?: "",
@@ -324,12 +328,13 @@ class AlmacenAjustes(context: Context) {
         preferencias.edit().putString("memoriaAvisos", valor).apply()
     }
 
-    /** Lo último que se dijo, para que en la pantalla se vea que sí funciona. */
-    fun guardarUltimaNotificacion(texto: String) {
-        preferencias.edit()
-            .putString("ultimaNotificacion", texto.take(400))
-            .putLong("ultimaNotificacionHora", System.currentTimeMillis())
-            .apply()
+    /** El historial completo, ya podado por quien lo escribe. */
+    fun guardarHistorial(valor: String) {
+        preferencias.edit().putString("historial", valor).apply()
+    }
+
+    fun guardarHistorialActivo(valor: Boolean) {
+        preferencias.edit().putBoolean("historialActivo", valor).apply()
     }
 
     /** Por qué no se dijo la última notificación. Nunca guarda su contenido. */
@@ -373,11 +378,10 @@ class AlmacenAjustes(context: Context) {
         preferencias.edit().putLong("servicioNotificaciones", 0L).apply()
     }
 
-    /** Borra lo último que se dijo y lo que se recuerda de cada notificación. */
+    /** Borra lo que se recuerda de cada notificación y el último motivo. */
     fun borrarNotificaciones() {
         preferencias.edit()
-            .putString("ultimaNotificacion", "")
-            .putLong("ultimaNotificacionHora", 0L)
+            .putString("historial", "")
             .putString("memoriaAvisos", "")
             .putString("motivoNotificacion", "")
             .apply()

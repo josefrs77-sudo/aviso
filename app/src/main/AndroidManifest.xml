@@ -13,8 +13,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- Nada sale del teléfono, tampoco por el respaldo: ni copia en la nube ni
+         traspaso a otro teléfono. Los dos caminos se cierran aquí y en las reglas
+         de res/xml, porque allowBackup solo no cierra el traspaso. -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/reglas_extraccion"
+        android:fullBackupContent="@xml/reglas_respaldo"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Tema">

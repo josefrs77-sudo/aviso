@@ -127,7 +127,7 @@ fun decidirAviso(
     val texto = if (entrada.mensajes.isNotEmpty()) {
         val nuevos = mensajesNuevos(entrada.mensajes, antes)
         if (nuevos.isEmpty()) return no(MOTIVO_YA_DICHA)
-        textoDeConversacion(entrada.app, nuevos)
+        textoDeConversacion(entrada.app, entrada.titulo, nuevos)
     } else {
         if (antes != null && antes.huella == huellaDe(entrada)) return no(MOTIVO_YA_DICHA)
         textoDeAviso(entrada)
@@ -167,15 +167,39 @@ fun mensajesNuevos(
 }
 
 /**
- * "WhatsApp, Juan: ¿vienes?"
+ * "WhatsApp, Juan: ¿vienes?" y, en un grupo, "WhatsApp, grupo Familia, Carlos:
+ * ¿vienes?".
+ *
+ * El título de la notificación es lo que distingue un grupo de un chat de uno a
+ * uno: en WhatsApp, en un grupo el título es el nombre del grupo y quién escribe
+ * viene en cada mensaje. Si el título no aporta nada (vacío, igual al nombre de
+ * la app o igual al remitente) se calla, para no decir dos veces lo mismo.
  *
  * Si llegaron varios de un tirón no se leen todos: se dice cuántos y el último,
  * que es lo útil sin volver a contar la conversación.
  */
-fun textoDeConversacion(app: String, nuevos: List<MensajeDeNotificacion>): String {
+fun textoDeConversacion(
+    app: String,
+    titulo: String,
+    nuevos: List<MensajeDeNotificacion>
+): String {
     if (nuevos.isEmpty()) return ""
-    val quien = nuevos.lastOrNull()?.remitente?.trim().orEmpty()
-    val cabeza = if (quien.isBlank()) app else "$app, $quien"
+    val remitente = nuevos.lastOrNull()?.remitente?.trim().orEmpty()
+    val quien = quienHabla(remitente)
+    val grupo = limpiarTexto(titulo)
+    // Solo se puede saber que es un grupo cuando hay remitente y el título no es
+    // el mismo nombre: en un chat de uno a uno, WhatsApp pone el nombre del
+    // contacto en el título y también como remitente. Si el remitente no viene,
+    // no se adivina: se dice como antes, solo la app.
+    val esGrupo = grupo.isNotBlank() &&
+        remitente.isNotBlank() &&
+        !grupo.equals(app, ignoreCase = true) &&
+        !grupo.equals(remitente, ignoreCase = true) &&
+        !grupo.equals(quien, ignoreCase = true)
+    val cabeza = when {
+        !esGrupo -> if (quien.isBlank()) app else "$app, $quien"
+        else -> "$app, grupo $grupo, $quien"
+    }
     if (nuevos.size == 1) {
         val cuerpo = recortarAviso(limpiarTexto(nuevos[0].texto))
         if (cuerpo.isBlank()) return cabeza
@@ -183,9 +207,20 @@ fun textoDeConversacion(app: String, nuevos: List<MensajeDeNotificacion>): Strin
     }
     val cuerpo = recortarAviso(limpiarTexto(nuevos.last().texto))
     val cuantos = if (nuevos.size == 2) "2 mensajes" else "${nuevos.size} mensajes"
-    if (cuerpo.isBlank()) return "$cabeza: $cuantos"
-    return "$cabeza: $cuantos, el último: $cuerpo"
+    // En un grupo el remitente no va en la cabeza cuando hay varios: se dice al
+    // final, para no repetir el nombre dos veces en la misma frase.
+    val cabezaVarios = if (esGrupo) "$app, grupo $grupo" else cabeza
+    val ultimo = if (esGrupo && quien.isNotBlank()) "el último de $quien" else "el último"
+    if (cuerpo.isBlank()) return "$cabezaVarios: $cuantos"
+    return "$cabezaVarios: $cuantos, $ultimo: $cuerpo"
 }
+
+/**
+ * El remitente tal como se dice. Si es un número (alguien que no está en la
+ * agenda), va en grupos de dos dígitos, igual que en las llamadas.
+ */
+fun quienHabla(remitente: String): String =
+    if (pareceNumero(remitente)) agruparNumero(remitente) else remitente
 
 /** "WhatsApp, Juan: ¿vienes?" para las notificaciones que no son de conversación. */
 fun textoDeAviso(entrada: EntradaDeNotificacion): String {
@@ -224,7 +259,9 @@ fun recuerdoDe(entrada: EntradaDeNotificacion, antes: Recuerdo?, ahora: Long): R
 fun claveDeConversacion(entrada: EntradaDeNotificacion): String {
     val titulo = limpiarTexto(entrada.titulo)
     if (titulo.isBlank()) return ""
-    return "conv|" + entrada.paquete + "|" + titulo
+    // El título va como huella, no tal cual: sirve igual para reconocer la
+    // conversación y así no queda escrito el nombre del contacto ni del grupo.
+    return "conv|" + entrada.paquete + "|" + huellaDeTexto(titulo)
 }
 
 private fun huellaDe(entrada: EntradaDeNotificacion): String =
