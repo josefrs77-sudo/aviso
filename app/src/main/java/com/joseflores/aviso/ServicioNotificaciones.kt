@@ -3,6 +3,8 @@ package com.joseflores.aviso
 import android.app.Notification
 import android.content.ComponentName
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -21,6 +23,8 @@ import androidx.core.app.NotificationCompat
  * filtrar aquí: el filtro del sistema es la primera puerta, no la única.
  */
 class ServicioNotificaciones : NotificationListenerService() {
+
+    private val manejador = Handler(Looper.getMainLooper())
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -42,6 +46,14 @@ class ServicioNotificaciones : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
         val aviso = sbn ?: return
+        // Se espera un instante a que la notificación se asiente: cuando una app
+        // publica el resumen y la individual casi juntas, decidir en el acto
+        // anuncia cosas que un segundo después ya no valen. Es el mismo retraso
+        // que usa la librería de referencia.
+        manejador.postDelayed({ procesar(aviso) }, RETRASO_MS)
+    }
+
+    private fun procesar(aviso: StatusBarNotification) {
         val almacen = AlmacenAjustes(this)
         val ajustes = almacen.leer()
         val entrada = leer(aviso)
@@ -50,14 +62,20 @@ class ServicioNotificaciones : NotificationListenerService() {
         // el renglón sigue en la lista y se puede volver a marcar.
         almacen.guardarAppVista(entrada.paquete, System.currentTimeMillis())
 
+        val ahora = System.currentTimeMillis()
         val memoria = leerMemoria(ajustes.memoriaAvisos).toMutableMap()
+        // Se busca por la clave de la notificación y, si no está, por la de la
+        // conversación: la app puede cambiar su clave interna al republicar.
+        val claveConversacion = claveDeConversacion(entrada)
         val antes = memoria[entrada.clave]
-        val decision = decidirAviso(entrada, contextoDe(ajustes), antes)
+            ?: if (claveConversacion.isNotBlank()) memoria[claveConversacion] else null
+        val decision = decidirAviso(entrada, contextoDe(ajustes), antes, ahora)
 
         // El recuerdo se guarda se diga o no: cuando los avisos vuelvan, no se
         // sueltan de golpe los mensajes viejos.
         memoria[entrada.clave] = decision.recuerdo
-        almacen.guardarMemoriaAvisos(escribirMemoria(memoria))
+        if (claveConversacion.isNotBlank()) memoria[claveConversacion] = decision.recuerdo
+        almacen.guardarMemoriaAvisos(escribirMemoria(memoria, ahora))
 
         if (decision.avisar) {
             Voz.hablarAviso(this, ajustes, decision.texto)
@@ -69,18 +87,9 @@ class ServicioNotificaciones : NotificationListenerService() {
         }
     }
 
-    /**
-     * Si la notificación se va, se olvida: si la misma app la vuelve a publicar
-     * más tarde, es nueva y se dice otra vez.
-     */
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        val clave = sbn?.key ?: return
-        val almacen = AlmacenAjustes(this)
-        val memoria = leerMemoria(almacen.leer().memoriaAvisos).toMutableMap()
-        if (memoria.remove(clave) != null) {
-            almacen.guardarMemoriaAvisos(escribirMemoria(memoria))
-        }
-    }
+    // Cuando una notificación se cancela, su recuerdo NO se borra: las apps
+    // cancelan y vuelven a publicar lo mismo, y borrarlo hacía que se anunciara
+    // otra vez. El recuerdo caduca solo, por tiempo.
 
     /** La notificación del sistema, ya convertida en algo que se puede decidir. */
     private fun leer(sbn: StatusBarNotification): EntradaDeNotificacion {
@@ -159,3 +168,6 @@ class ServicioNotificaciones : NotificationListenerService() {
         }
     }
 }
+
+/** Lo que se espera antes de decidir, en milisegundos. */
+const val RETRASO_MS = 200L

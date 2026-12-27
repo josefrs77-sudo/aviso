@@ -89,9 +89,15 @@ Fuentes:
 ## 3. Los problemas conocidos
 
 1. **Duplicados de mensajería.** Cada mensaje nuevo republica la notificación con
-   toda la conversación. Si se lee entera cada vez, se repiten los mensajes
-   anteriores. Se arregla recordando, por clave, hasta qué hora se dijo, y
-   diciendo solo lo nuevo.
+   toda la conversación, y algunas apps (WhatsApp) la republican otra vez con las
+   horas renovadas aunque no haya nada nuevo. Comparar horas no sirve: parece
+   todo nuevo. Por eso se decide **por contenido**: se guarda la identidad del
+   último mensaje dicho (remitente y texto) y, cuando vuelve la notificación, se
+   busca ese mensaje en la lista; lo que va después es lo nuevo, y si el último
+   es el mismo, no hay nada que decir. El recuerdo no se borra al cancelarse la
+   notificación (caduca solo, a los 30 minutos) y se guarda también por app y
+   título, porque las apps pueden cambiar la clave interna al republicar. Hay un
+   retraso de 200 ms antes de decidir, para que la notificación se asiente.
 2. **Resúmenes de grupo** (`FLAG_GROUP_SUMMARY`). Repiten lo que ya dijeron las
    notificaciones hijas. Se ignoran.
 3. **Notificaciones de progreso y en curso** (descargas, música, navegación).

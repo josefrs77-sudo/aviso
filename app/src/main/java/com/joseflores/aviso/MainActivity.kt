@@ -58,7 +58,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-const val VERSION = "0.1.12"
+const val VERSION = "0.1.13"
 const val REPOSITORIO = "https://github.com/josefrs77-sudo/aviso"
 
 class MainActivity : ComponentActivity() {

@@ -15,8 +15,9 @@ class NotificacionesTest {
     private fun mensaje(
         entrada: EntradaDeNotificacion,
         contexto: ContextoAviso = contextoNormal(),
-        antes: Recuerdo? = null
-    ) = decidirAviso(entrada, contexto, antes)
+        antes: Recuerdo? = null,
+        ahora: Long = 10_000L
+    ) = decidirAviso(entrada, contexto, antes, ahora)
 
     private fun contextoNormal(
         avisos: Boolean = true,
@@ -88,7 +89,11 @@ class NotificacionesTest {
 
     @Test
     fun soloSeDiceElMensajeNuevoDeLaConversacion() {
-        val antes = Recuerdo(ultimaHora = 1000L, cuantos = 1, huella = "")
+        val antes = Recuerdo(
+            cuando = 1000L,
+            cuantos = 1,
+            huella = huellaDeMensaje(MensajeDeNotificacion("Juan", "¿vienes?", 1000L))
+        )
         val d = mensaje(
             deWhatsApp(
                 mensajes = listOf(
@@ -104,7 +109,11 @@ class NotificacionesTest {
 
     @Test
     fun siNoHayMensajeNuevoNoSeRepiteLaConversacion() {
-        val antes = Recuerdo(ultimaHora = 2000L, cuantos = 2, huella = "")
+        val antes = Recuerdo(
+            cuando = 2000L,
+            cuantos = 2,
+            huella = huellaDeMensaje(MensajeDeNotificacion("Juan", "ya voy", 2000L))
+        )
         val d = mensaje(
             deWhatsApp(
                 mensajes = listOf(
@@ -119,18 +128,82 @@ class NotificacionesTest {
     }
 
     @Test
-    fun sinHoraSeCuentaPorCuantosHabia() {
-        val antes = Recuerdo(ultimaHora = 0L, cuantos = 1, huella = "")
+    fun laMismaConversacionConHorasNuevasNoSeRepite() {
+        // El caso que reportó José: WhatsApp vuelve a publicar la misma
+        // conversación con las horas renovadas y el mismo último mensaje.
+        val antes = Recuerdo(
+            cuando = 1_000L,
+            cuantos = 2,
+            huella = huellaDeMensaje(MensajeDeNotificacion("Juan", "ya voy", 1_000L))
+        )
         val d = mensaje(
             deWhatsApp(
                 mensajes = listOf(
-                    MensajeDeNotificacion("Juan", "uno", 0L),
-                    MensajeDeNotificacion("Juan", "dos", 0L)
+                    MensajeDeNotificacion("Juan", "¿vienes?", 5_000L),
+                    MensajeDeNotificacion("Juan", "ya voy", 6_000L)
                 )
             ),
             antes = antes
         )
-        assertEquals("WhatsApp, Juan: dos", d.texto)
+        assertFalse(d.avisar)
+        assertEquals(MOTIVO_YA_DICHA, d.motivo)
+    }
+
+    @Test
+    fun unMensajeNuevoSeDiceSoloEl() {
+        val antes = Recuerdo(
+            cuando = 1_000L,
+            cuantos = 2,
+            huella = huellaDeMensaje(MensajeDeNotificacion("Juan", "ya voy", 1_000L))
+        )
+        val d = mensaje(
+            deWhatsApp(
+                mensajes = listOf(
+                    MensajeDeNotificacion("Juan", "¿vienes?", 5_000L),
+                    MensajeDeNotificacion("Juan", "ya voy", 6_000L),
+                    MensajeDeNotificacion("Juan", "aquí estoy", 7_000L)
+                )
+            ),
+            antes = antes
+        )
+        assertTrue(d.avisar)
+        assertEquals("WhatsApp, Juan: aquí estoy", d.texto)
+    }
+
+    @Test
+    fun siLaListaSeRecortoSeDiceElUltimo() {
+        // La lista de mensajes se recorta: el anterior ya no aparece, pero el
+        // último es distinto, así que hay algo nuevo que decir.
+        val antes = Recuerdo(
+            cuando = 1_000L,
+            cuantos = 6,
+            huella = huellaDeMensaje(MensajeDeNotificacion("Juan", "mensaje viejo", 1_000L))
+        )
+        val d = mensaje(
+            deWhatsApp(
+                mensajes = listOf(
+                    MensajeDeNotificacion("Juan", "uno", 9_000L),
+                    MensajeDeNotificacion("Juan", "el de ahora", 9_500L)
+                )
+            ),
+            antes = antes
+        )
+        assertTrue(d.avisar)
+        assertEquals("WhatsApp, Juan: el de ahora", d.texto)
+    }
+
+    @Test
+    fun unRecuerdoViejoCaduca() {
+        val memoria = mapOf("k" to Recuerdo(cuando = 0L, cuantos = 1, huella = "x"))
+        assertTrue(leerMemoria(escribirMemoria(memoria, CADUCIDAD_MEMORIA_MS + 1)).isEmpty())
+        assertEquals(1, leerMemoria(escribirMemoria(memoria, CADUCIDAD_MEMORIA_MS - 1)).size)
+    }
+
+    @Test
+    fun laClaveDeLaConversacionJuntaAppYTitulo() {
+        val entrada = deWhatsApp()
+        assertEquals("conv|com.whatsapp|Juan", claveDeConversacion(entrada))
+        assertEquals("", claveDeConversacion(entrada.copy(titulo = "")))
     }
 
     @Test
@@ -253,10 +326,15 @@ class NotificacionesTest {
                     MensajeDeNotificacion("Juan", "uno", 500L),
                     MensajeDeNotificacion("Juan", "dos", 900L)
                 )
-            )
+            ),
+            ahora = 12_345L
         )
-        assertEquals(900L, d.recuerdo.ultimaHora)
+        assertEquals(12_345L, d.recuerdo.cuando)
         assertEquals(2, d.recuerdo.cuantos)
+        assertEquals(
+            huellaDeMensaje(MensajeDeNotificacion("Juan", "dos", 900L)),
+            d.recuerdo.huella
+        )
     }
 
     @Test
@@ -314,7 +392,7 @@ class NotificacionesTest {
     @Test
     fun laMemoriaSeGuardaYSeLee() {
         val mapa = mapOf("clave1" to Recuerdo(10L, 2, "huella"), "clave2" to Recuerdo(20L, 0, "otra"))
-        val leido = leerMemoria(escribirMemoria(mapa))
+        val leido = leerMemoria(escribirMemoria(mapa, 0L))
         assertEquals(Recuerdo(10L, 2, "huella"), leido["clave1"])
         assertEquals(Recuerdo(20L, 0, "otra"), leido["clave2"])
     }
@@ -322,7 +400,7 @@ class NotificacionesTest {
     @Test
     fun laMemoriaNoCreceSinFin() {
         val mapa = (1..(TOPE_MEMORIA + 20)).associate { "clave$it" to Recuerdo(it.toLong(), 0, "h") }
-        val leido = leerMemoria(escribirMemoria(mapa))
+        val leido = leerMemoria(escribirMemoria(mapa, 0L))
         assertEquals(TOPE_MEMORIA, leido.size)
         // Se van las más viejas, no las que se acaban de guardar.
         assertNull(leido["clave1"])

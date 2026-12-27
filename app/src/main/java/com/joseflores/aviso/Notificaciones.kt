@@ -50,8 +50,15 @@ data class EntradaDeNotificacion(
     val mensajes: List<MensajeDeNotificacion> = emptyList()
 )
 
-/** Lo que ya se dijo de una notificación, para no repetirlo. */
-data class Recuerdo(val ultimaHora: Long, val cuantos: Int, val huella: String)
+/**
+ * Lo que ya se dijo de una notificación, para no repetirlo.
+ *
+ * [cuando] es cuándo se guardó (para que caduque), [cuantos] cuántos mensajes
+ * había y [huella] la identidad del último mensaje dicho. No se guarda ninguna
+ * hora de mensaje a propósito: las apps las renuevan al republicar, y por eso
+ * comparar horas anunciaba lo mismo una y otra vez.
+ */
+data class Recuerdo(val cuando: Long, val cuantos: Int, val huella: String)
 
 /** El estado del teléfono y de los ajustes en el momento de decidir. */
 data class ContextoAviso(
@@ -95,9 +102,10 @@ const val TOPE_AVISO = 280
 fun decidirAviso(
     entrada: EntradaDeNotificacion,
     contexto: ContextoAviso,
-    antes: Recuerdo?
+    antes: Recuerdo?,
+    ahora: Long
 ): DecisionDeNotificacion {
-    val recuerdo = recuerdoDe(entrada, antes)
+    val recuerdo = recuerdoDe(entrada, antes, ahora)
 
     fun no(motivo: String) = DecisionDeNotificacion(false, "", motivo, recuerdo)
 
@@ -129,19 +137,33 @@ fun decidirAviso(
     return DecisionDeNotificacion(true, texto, MOTIVO_DICHA, recuerdo)
 }
 
-/** Los mensajes que no se habían dicho. Se comparan por hora, o por cantidad si no traen hora. */
+/**
+ * La identidad de un mensaje: quién y qué dijo. La hora no entra a propósito.
+ */
+fun huellaDeMensaje(m: MensajeDeNotificacion): String =
+    huellaDeTexto(m.remitente + "\u0001" + m.texto)
+
+/**
+ * Los mensajes que no se habían dicho, comparando por contenido.
+ *
+ * Antes se comparaba por la hora del mensaje, y eso anunciaba la misma
+ * conversación una y otra vez: WhatsApp republica la notificación con las horas
+ * renovadas, así que todos los mensajes parecían nuevos. Ahora se busca el
+ * último mensaje que ya se dijo dentro de la lista: lo que va después es lo
+ * nuevo, y si el último es el mismo, no hay nada que decir.
+ */
 fun mensajesNuevos(
     mensajes: List<MensajeDeNotificacion>,
     antes: Recuerdo?
 ): List<MensajeDeNotificacion> {
     if (antes == null) return mensajes
-    val conHora = mensajes.any { it.hora > 0L }
-    if (conHora) {
-        return mensajes.filter { it.hora > antes.ultimaHora }
-    }
-    // Sin hora no hay con qué comparar: se usa cuántos había la última vez.
-    if (mensajes.size <= antes.cuantos) return emptyList()
-    return mensajes.drop(antes.cuantos)
+    val ultimo = mensajes.lastOrNull() ?: return emptyList()
+    if (huellaDeMensaje(ultimo) == antes.huella) return emptyList()
+    val donde = mensajes.indexOfLast { huellaDeMensaje(it) == antes.huella }
+    if (donde >= 0) return mensajes.drop(donde + 1)
+    // La lista se recortó y el anterior ya no está: se dice el último, que es
+    // nuevo porque su huella cambió.
+    return listOf(ultimo)
 }
 
 /**
@@ -186,13 +208,23 @@ fun textoDeAviso(entrada: EntradaDeNotificacion): String {
 }
 
 /** Lo que hay que recordar de esta notificación para la próxima vez. */
-fun recuerdoDe(entrada: EntradaDeNotificacion, antes: Recuerdo?): Recuerdo {
+fun recuerdoDe(entrada: EntradaDeNotificacion, antes: Recuerdo?, ahora: Long): Recuerdo {
     if (entrada.mensajes.isNotEmpty()) {
-        val ultima = entrada.mensajes.maxOfOrNull { it.hora } ?: 0L
-        val huella = entrada.mensajes.lastOrNull()?.texto?.let { huellaDeTexto(it) } ?: ""
-        return Recuerdo(ultima, entrada.mensajes.size, huella)
+        val ultimo = entrada.mensajes.lastOrNull()
+        val huella = ultimo?.let { huellaDeMensaje(it) } ?: ""
+        return Recuerdo(ahora, entrada.mensajes.size, huella)
     }
-    return Recuerdo(antes?.ultimaHora ?: 0L, 0, huellaDe(entrada))
+    return Recuerdo(ahora, 0, huellaDe(entrada))
+}
+
+/**
+ * La clave de la conversación, para reconocerla aunque la app cambie la clave
+ * interna de la notificación al republicar: app más el título de la notificación.
+ */
+fun claveDeConversacion(entrada: EntradaDeNotificacion): String {
+    val titulo = limpiarTexto(entrada.titulo)
+    if (titulo.isBlank()) return ""
+    return "conv|" + entrada.paquete + "|" + titulo
 }
 
 private fun huellaDe(entrada: EntradaDeNotificacion): String =
@@ -263,11 +295,15 @@ fun leerMemoria(texto: String): Map<String, Recuerdo> {
 /** Cuántas claves se recuerdan. Las viejas se van solas. */
 const val TOPE_MEMORIA = 80
 
-fun escribirMemoria(mapa: Map<String, Recuerdo>): String {
+/** Cuánto dura un recuerdo. Pasado ese tiempo, la misma notificación es nueva. */
+const val CADUCIDAD_MEMORIA_MS = 30L * 60L * 1000L
+
+fun escribirMemoria(mapa: Map<String, Recuerdo>, ahora: Long): String {
     val lineas = ArrayList<String>()
-    for (par in mapa.entries.takeLast(TOPE_MEMORIA)) {
+    val vivas = mapa.entries.filter { ahora - it.value.cuando < CADUCIDAD_MEMORIA_MS }
+    for (par in vivas.toList().takeLast(TOPE_MEMORIA)) {
         val recuerdo = par.value
-        lineas.add(par.key + "\t" + recuerdo.ultimaHora + "\t" + recuerdo.cuantos +
+        lineas.add(par.key + "\t" + recuerdo.cuando + "\t" + recuerdo.cuantos +
             "\t" + recuerdo.huella)
     }
     return lineas.joinToString("\n")
